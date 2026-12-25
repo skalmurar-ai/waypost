@@ -1,0 +1,186 @@
+import { useState } from 'preact/hooks';
+import { allStops, list, stayDates, uid } from '../core/route.js';
+import { addDays, diffDays, fmtDMY, fmtRange, fmtShort, today } from '../core/dates.js';
+import { gmapsTo, hasLoc } from '../core/geo.js';
+import { carNight } from '../core/plan.js';
+import { safeUrl } from '../core/safety.js';
+import { searchPlace } from '../services.js';
+import { update } from '../store.js';
+import { Dialog, ExtLink, Field, Form, Icon, NOTES_HINT, stopColor, toast } from './bits.jsx';
+
+const Issues = ({ a, k, id }) => a.issues.filter((i) => i[k] === id).map((i) => <p key={i.id} class={`msg ${i.level}`}>{i.text}</p>);
+const remover = (tripId, coll, id, name, done) => () => { const u = update(tripId, (t) => { delete t[coll][id]; }); done(); toast(`${name} removed`, u); };
+const save = (tripId, coll, id, v) => update(tripId, (t) => { t[coll] ||= {}; const k = id || uid(); t[coll][k] = { ...t[coll][k], ...v }; });
+
+export function FlightsView({ trip, tripId, a }) {
+  const [ed, setEd] = useState(null);
+  const flights = list(trip.flights).sort((x, y) => `${x.depDate}${x.depTime}`.localeCompare(`${y.depDate}${y.depTime}`));
+  const f = ed && (trip.flights?.[ed] || {});
+  const close = () => setEd(null);
+  return (
+    <div class="page">
+      <header class="page-head"><h2>Flights</h2><button class="btn primary" onClick={() => setEd('new')}><Icon n="plus" />Add flight</button></header>
+      {!flights.length && <div class="empty"><p>No flights yet. Add the flight number, date and times. Your first and last days are planned around them.</p></div>}
+      <ul class="cards">{flights.map((x) => <li key={x.id} class="card flight">
+        <button class="cardbtn" onClick={() => setEd(x.id)} aria-label={`Edit flight ${x.no}`}>
+          <span class="fno">{x.no}</span>
+          <span class="fseg"><b>{x.depTime || '--:--'}</b><span>{x.from || 'From'}</span><small>{fmtShort(x.depDate)}</small></span>
+          <span class="fline"><Icon n="plane" /></span>
+          <span class="fseg"><b>{x.arrTime || '--:--'}</b><span>{x.to || 'To'}</span><small>{fmtShort(x.arrDate)}</small></span>
+        </button>
+        {x.notes && <p class="notes">{x.notes}</p>}
+        {x.locked && <p class="locked"><Icon n="lock" size={16} />Locked</p>}
+        <Issues a={a} k="flightId" id={x.id} />
+        <ExtLink class="sub" href={`https://www.google.com/search?q=${encodeURIComponent(`flight ${x.no}`)}`}>Check live status</ExtLink>
+      </li>)}</ul>
+      {ed && <Dialog title={ed === 'new' ? 'Add flight' : `Flight ${f.no}`} onClose={close}>
+        {f.locked ? <><p>This flight is locked, so it cannot be changed by mistake.</p><div class="actions"><button class="btn primary" onClick={close}>Keep it locked</button><button class="btn" onClick={() => save(tripId, 'flights', ed, { locked: undefined })}>Unlock to edit</button></div></> : <Form onCancel={close} danger={ed !== 'new' && <button type="button" class="btn danger" onClick={remover(tripId, 'flights', ed, f.no, close)}>Remove</button>}
+          onSave={(v) => {
+            const no = v.no.toUpperCase().replace(/[\s-]/g, '');
+            if (!/^([A-Z]{2}|[A-Z]\d|\d[A-Z]|[A-Z]{3})\d{1,4}[A-Z]?$/.test(no)) throw new Error('Flight number: use the airline code and number, like TK1025.');
+            const arrDate = v.arrDate || v.depDate;
+            if (diffDays(v.depDate, arrDate) < -1 || diffDays(v.depDate, arrDate) > 3) throw new Error('Check the dates: the arrival does not match the departure.');
+            save(tripId, 'flights', ed === 'new' ? null : ed, { ...v, no, arrDate, locked: v.locked ? true : undefined }); close();
+          }}>
+          <Field label="Flight number"><input name="no" required defaultValue={f.no} placeholder="TK1025" autocapitalize="characters" autocomplete="off" /></Field>
+          <div class="grid2">
+            <Field label="From"><input name="from" defaultValue={f.from} placeholder="City or airport" /></Field>
+            <Field label="To"><input name="to" defaultValue={f.to} placeholder="City or airport" /></Field>
+            <Field label="Departure date"><input name="depDate" type="date" required defaultValue={f.depDate || (flights.length ? a.route.end : a.route.start)} /></Field>
+            <Field label="Departure time"><input name="depTime" type="time" required defaultValue={f.depTime} /></Field>
+            <Field label="Arrival date" hint="Leave empty if it is the same day"><input name="arrDate" type="date" defaultValue={f.arrDate} /></Field>
+            <Field label="Arrival time"><input name="arrTime" type="time" required defaultValue={f.arrTime} /></Field>
+          </div>
+          <p class="hint">Use local times at each airport.</p>
+          <Field label="Notes" hint={NOTES_HINT}><textarea name="notes" rows="2" defaultValue={f.notes} /></Field>
+          <label class="check"><input type="checkbox" name="locked" /><span>Lock this flight</span></label>
+        </Form>}
+      </Dialog>}
+    </div>
+  );
+}
+
+export function StaysView({ trip, tripId, a }) {
+  const [ed, setEd] = useState(null);
+  const [car, setCar] = useState(null);
+  const { route } = a;
+  const stays = list(trip.stays), cars = list(trip.cars);
+  const roomsUrl = (s) => `https://www.booking.com/searchresults.html?${new URLSearchParams({ ss: `${s.name}${s.country ? `, ${s.country}` : ''}`, checkin: s.start, checkout: s.end, group_adults: trip.people || 2, no_rooms: 1 })}`;
+  const needsCar = (s) => { for (let x = s.start; x < s.end; x = addDays(x, 1)) if (carNight(trip, x)) return true; return false; };
+  const lost = stays.filter((s) => !route.byId[s.stopId]);
+  const Stay = (h) => {
+    const d = stayDates(h, route);
+    const booked = d && h.bookedFrom === d.in && h.bookedTo === d.out;
+    return <li key={h.id} class="card" style={{ '--c': stopColor(trip, h.stopId) }}>
+      <button class="cardbtn stay" onClick={() => setEd({ id: h.id })} aria-label={`Edit ${h.name}`}>{h.idea && <span class="tagline">Idea, not booked</span>}<b>{h.name}</b>{h.address && <span class="sub">{h.address}</span>}</button>
+      {d && <p class="inout"><span><small>Check in</small>{fmtShort(d.in)}{h.checkInTime && `, ${h.checkInTime}`}</span><span><small>Check out</small>{fmtShort(d.out)}{h.checkOutTime && `, ${h.checkOutTime}`}</span><span><small>Nights</small>{d.nights}</span></p>}
+      {(h.parking || h.parkingUrl || (d && needsCar(d.stop))) && <p class="park"><Icon n="car" size={18} /><span><b class={h.parking === 'yes' ? 'ok-t' : h.parking === 'no' ? 'bad-t' : 'warn-t'}>{h.parking === 'yes' ? 'Parking: yes' : h.parking === 'no' ? 'Parking: no' : 'Parking: unconfirmed'}</b>{h.parkingNote && ` ${h.parkingNote}`}{h.parkingUrl && <> <ExtLink href={h.parkingUrl}>{new URL(h.parkingUrl).hostname.replace(/^www\./, '')}</ExtLink></>}{h.parkingChecked && `, checked ${fmtDMY(h.parkingChecked)}`}</span></p>}
+      <Issues a={a} k="stayId" id={h.id} />
+      {h.notes && <p class="notes">{h.notes}</p>}
+      <div class="actions">
+        {hasLoc(h) ? <ExtLink class="btn small" href={gmapsTo(h)}><Icon n="go" size={18} />Directions</ExtLink> : <button class="btn small" onClick={() => setEd({ id: h.id })}>Add map position</button>}
+        {h.website && <ExtLink class="btn small" href={h.website}>Website</ExtLink>}
+        {h.phone && <a class="btn small" href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}>Call</a>}
+        {d && !d.over && (booked ? <span class="ok-t">Booked for these dates</span> : <button class="btn small" onClick={() => { const u = update(tripId, (t) => Object.assign(t.stays[h.id], { bookedFrom: d.in, bookedTo: d.out, idea: undefined })); toast(`${h.name} marked as booked for ${fmtRange(d.in, d.out)}`, u); }}>{h.idea ? 'I booked this one' : 'Mark these dates as booked'}</button>)}
+      </div>
+    </li>;
+  };
+  return (
+    <div class="page">
+      <header class="page-head"><h2>Stays</h2>{route.stops.length > 0 && <button class="btn primary" onClick={() => setEd({ stopId: route.stops[0].id })}><Icon n="plus" />Add hotel</button>}</header>
+      {!route.stops.length && <div class="empty"><p>Add a city to your route first. Hotel dates come from it.</p></div>}
+      {lost.length > 0 && <section><h3>Not on your route</h3><ul class="cards">{lost.map(Stay)}</ul></section>}
+      {route.stops.map((s) => {
+        const mine = stays.filter((h) => h.stopId === s.id).sort((x, y) => (x.idea ? 1 : 0) - (y.idea ? 1 : 0) || (x.from | 0) - (y.from | 0));
+        return <section key={s.id} class="citygroup" style={{ '--c': stopColor(trip, s.id) }}>
+          <h3><i />{s.name}<span class="sub">{fmtRange(s.start, s.end)}</span></h3>
+          {mine.length ? <ul class="cards">{mine.map(Stay)}</ul> : <button class="btn dashed" onClick={() => setEd({ stopId: s.id })}><Icon n="plus" />Add hotel in {s.name}</button>}
+          {!mine.some((h) => !h.idea) && s.nights > 0 && <p class="rooms"><ExtLink href={roomsUrl(s)}>See rooms and prices for {fmtRange(s.start, s.end)}</ExtLink><span class="hint"> on Booking.com{trip.people ? `, ${trip.people} people` : ''}</span></p>}
+        </section>;
+      })}
+      <header class="page-head second"><h2>Car</h2><button class="btn" onClick={() => setCar('new')}><Icon n="plus" />Add car</button></header>
+      {!cars.length && <div class="empty"><p>No car yet. Add who it is from, pick-up and drop-off.</p></div>}
+      <ul class="cards">{cars.map((c) => <li key={c.id} class="card">
+        <button class="cardbtn stay" onClick={() => setCar(c.id)} aria-label={`Edit car from ${c.company}`}><b>{c.company}</b>{c.model && <span class="sub">{c.model}</span>}</button>
+        <p class="inout"><span><small>Pick up</small>{fmtShort(c.pickupDate)}{c.pickupTime && `, ${c.pickupTime}`}<em>{c.pickupPlace}</em></span><span><small>Drop off</small>{fmtShort(c.dropDate)}{c.dropTime && `, ${c.dropTime}`}<em>{c.dropPlace}</em></span></p>
+        <Issues a={a} k="carId" id={c.id} />
+        {c.notes && <p class="notes">{c.notes}</p>}
+        {c.phone && <div class="actions"><a class="btn small" href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>Call</a></div>}
+      </li>)}</ul>
+      {ed && <StayForm key={ed.id || 'new'} trip={trip} tripId={tripId} route={route} id={ed.id} stopId={ed.stopId} onClose={() => setEd(null)} />}
+      {car && <CarForm trip={trip} tripId={tripId} route={route} id={car} onClose={() => setCar(null)} />}
+    </div>
+  );
+}
+function StayForm({ trip, tripId, route, id, stopId, onClose }) {
+  const h = (id && trip.stays[id]) || { stopId };
+  const [sid, setSid] = useState(h.stopId);
+  const [name, setName] = useState(h.name || '');
+  const [addr, setAddr] = useState(h.address || '');
+  const [site, setSite] = useState(h.website || '');
+  const [tel, setTel] = useState(h.phone || '');
+  const [loc, setLoc] = useState(hasLoc(h) ? { lat: h.lat, lon: h.lon } : null);
+  const [found, setFound] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const s = route.byId[sid];
+  const find = async () => {
+    if (!name.trim()) return setErr('Type the hotel name first.');
+    setBusy(true); setErr(''); setFound(null);
+    try { const r = await searchPlace(name, s || trip.stops[sid]); setFound(r.places); if (!r.places.length) setErr('Not found on the map. Try a shorter name, or its street address.'); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Dialog title={id ? `Edit ${h.name}` : 'Add hotel'} onClose={onClose}>
+      <Form onCancel={onClose} skip={['website', 'stopId']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
+        onSave={(v) => {
+          const website = v.website ? safeUrl(v.website) : undefined;
+          if (v.website && !website) throw new Error('Website: that is not a web address.');
+          save(tripId, 'stays', id, { name: v.name, stopId: sid, address: v.address || undefined, website, phone: v.phone || undefined, notes: v.notes || undefined, from: +v.from || 0, nights: v.nights === '' ? null : +v.nights, idea: v.idea ? true : undefined, ...(v.idea ? { bookedFrom: undefined, bookedTo: undefined } : {}), parking: v.parking || undefined, parkingNote: v.parkingNote || undefined, ...(v.parking !== (h.parking || '') ? { parkingUrl: undefined, parkingChecked: v.parking ? today() : undefined } : {}), checkInTime: v.checkInTime || undefined, checkOutTime: v.checkOutTime || undefined, lat: loc?.lat, lon: loc?.lon });
+          onClose();
+        }}>
+        <Field label="Hotel name"><input name="name" required value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" /></Field>
+        <div class="actions tight"><button type="button" class="btn small" onClick={find} disabled={busy}>{busy ? 'Looking…' : loc ? 'Find on map again' : 'Find on map'}</button><span class={loc ? 'ok-t' : 'hint'}>{loc ? 'Map position set' : 'Fills in the address and drive times'}</span></div>
+        {err && <p class="msg warn">{err}</p>}
+        {found?.length > 0 && <ul class="results">{found.map((p) => <li key={p.osm}><div class="r-main"><b>{p.name}</b><span class="sub">{p.address}</span></div><button type="button" class="btn small" onClick={() => { setLoc({ lat: p.lat, lon: p.lon }); setName(p.name); setAddr(p.address || addr); setSite(p.website || site); setTel(p.phone || tel); setFound(null); }}>Use this</button></li>)}</ul>}
+        <div class="grid2">
+          <Field label="City"><select value={sid} onChange={(e) => setSid(e.currentTarget.value)}>{allStops(trip).map((x) => <option key={x.id} value={x.id}>{x.name}{x.removed ? ' (not on route)' : ''}</option>)}</select></Field>
+          <Field label="Address"><input name="address" value={addr} onInput={(e) => setAddr(e.currentTarget.value)} /></Field>
+          <Field label="First night"><select name="from" key={'f' + sid}>{Array.from({ length: Math.max(1, s?.nights || 1, (h.from | 0) + 1) }, (_, i) => <option key={i} value={i} selected={i === (h.from | 0)}>{s ? fmtShort(addDays(s.start, i)) : `Night ${i + 1}`}</option>)}</select></Field>
+          <Field label="Nights" hint="Dates follow your route"><select name="nights" key={'n' + sid}><option value="" selected={h.nights == null}>All nights there</option>{Array.from({ length: Math.max(s?.nights || 1, h.nights || 0) }, (_, i) => <option key={i} value={i + 1} selected={h.nights === i + 1}>{i + 1}</option>)}</select></Field>
+          <Field label="Parking"><select name="parking"><option value="">Unconfirmed</option><option value="yes" selected={h.parking === 'yes'}>Yes</option><option value="no" selected={h.parking === 'no'}>No</option></select></Field>
+          <Field label="Parking details"><input name="parkingNote" defaultValue={h.parkingNote} placeholder="Price, height limit" /></Field>
+          <Field label="Check-in from"><input name="checkInTime" type="time" defaultValue={h.checkInTime} /></Field>
+          <Field label="Check-out by"><input name="checkOutTime" type="time" defaultValue={h.checkOutTime} /></Field>
+          <Field label="Phone"><input name="phone" type="tel" value={tel} onInput={(e) => setTel(e.currentTarget.value)} /></Field>
+          <Field label="Website"><input name="website" inputmode="url" value={site} onInput={(e) => setSite(e.currentTarget.value)} /></Field>
+        </div>
+        <label class="check"><input type="checkbox" name="idea" defaultChecked={!!h.idea} /><span>Only an idea, not booked</span></label>
+        <Field label="Notes" hint={NOTES_HINT}><textarea name="notes" rows="2" defaultValue={h.notes} /></Field>
+      </Form>
+    </Dialog>
+  );
+}
+function CarForm({ trip, tripId, route, id, onClose }) {
+  const c = trip.cars?.[id] || {};
+  return (
+    <Dialog title={id === 'new' ? 'Add car' : `Edit ${c.company}`} onClose={onClose}>
+      <Form onCancel={onClose} danger={id !== 'new' && <button type="button" class="btn danger" onClick={remover(tripId, 'cars', id, c.company, onClose)}>Remove</button>}
+        onSave={(v) => { if (`${v.dropDate}${v.dropTime}` < `${v.pickupDate}${v.pickupTime}`) throw new Error('The drop-off is before the pick-up.'); save(tripId, 'cars', id === 'new' ? null : id, v); onClose(); }}>
+        <div class="grid2">
+          <Field label="Hire company or person"><input name="company" required defaultValue={c.company} /></Field>
+          <Field label="Car type"><input name="model" defaultValue={c.model} /></Field>
+          <Field label="Pick-up place" class="span"><input name="pickupPlace" defaultValue={c.pickupPlace} /></Field>
+          <Field label="Pick-up date"><input name="pickupDate" type="date" required defaultValue={c.pickupDate || route.start} /></Field>
+          <Field label="Pick-up time"><input name="pickupTime" type="time" defaultValue={c.pickupTime} /></Field>
+          <Field label="Drop-off place" class="span"><input name="dropPlace" defaultValue={c.dropPlace} /></Field>
+          <Field label="Drop-off date"><input name="dropDate" type="date" required defaultValue={c.dropDate || route.end} /></Field>
+          <Field label="Drop-off time"><input name="dropTime" type="time" defaultValue={c.dropTime} /></Field>
+          <Field label="Phone"><input name="phone" type="tel" defaultValue={c.phone} /></Field>
+        </div>
+        <Field label="Notes" hint={NOTES_HINT}><textarea name="notes" rows="2" defaultValue={c.notes} /></Field>
+      </Form>
+    </Dialog>
+  );
+}
+export { fmtDMY };

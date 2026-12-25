@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-*
+*.log
+.firebase
+test/shots
+
+# A real trip never goes into the public code
+private

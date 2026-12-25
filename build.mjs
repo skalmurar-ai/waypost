@@ -1,0 +1,23 @@
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const out = process.env.OUT || 'dist', emu = process.env.EMULATOR === '1';
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+cpSync('public', out, { recursive: true });
+for (const [a, b] of [['latin', 'latin'], ['latin-ext', 'latin-ext']]) cpSync(`node_modules/@fontsource-variable/overpass/files/overpass-${a}-wght-normal.woff2`, `${out}/overpass-${b}.woff2`);
+const js = await build({ entryPoints: { app: 'src/main.jsx' }, bundle: true, minify: true, splitting: true, format: 'esm', target: ['safari16', 'chrome110', 'firefox115'], jsx: 'automatic', jsxImportSource: 'preact', outdir: out, entryNames: '[name]-[hash]', chunkNames: 'chunk-[hash]', metafile: true, legalComments: 'none', logLevel: 'warning' });
+const app = Object.entries(js.metafile.outputs).find(([, o]) => o.entryPoint === 'src/main.jsx')[0].split('/').pop();
+// Leaflet's marker images are not used (pins are drawn in CSS), so its image rules are dropped.
+const leaflet = readFileSync('node_modules/leaflet/dist/leaflet.css', 'utf8').replace(/background-image:\s*url\([^)]*\);?/g, '');
+const css = (await build({ stdin: { contents: leaflet + readFileSync('src/styles.css', 'utf8'), loader: 'css', resolveDir: 'src' }, minify: true, write: false })).outputFiles[0].text;
+const h = (s) => createHash('sha256').update(s).digest('hex').slice(0, 10);
+const cssName = `style-${h(css)}.css`;
+writeFileSync(`${out}/${cssName}`, css);
+writeFileSync(`${out}/index.html`, readFileSync('public/index.html', 'utf8').replace('%JS%', app).replace('%CSS%', cssName).replace('%EMU%', emu ? ' http://127.0.0.1:*' : ''));
+writeFileSync(`${out}/THIRD-PARTY.txt`, ['preact', 'leaflet', 'sortablejs', 'opening_hours', 'date-holidays', 'firebase', '@fontsource-variable/overpass'].map((p) => { const j = JSON.parse(readFileSync(`node_modules/${p}/package.json`)); return `${j.name} ${j.version}: ${j.license}`; }).join('\n') + '\nMap data: OpenStreetMap contributors, ODbL\n');
+const files = readdirSync(out).filter((f) => f !== 'sw.js' && f !== 'THIRD-PARTY.txt').sort();
+const version = h(files.map((f) => f + h(readFileSync(`${out}/${f}`))).join() + readFileSync('src/sw.js'));
+writeFileSync(`${out}/sw.js`, readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__FILES__', JSON.stringify(['./', ...files.filter((f) => f !== 'index.html')].map((f) => (f === './' ? f : './' + f)))));
+writeFileSync(`${out}/.nojekyll`, '');
+console.log(`Built ${out} (${version}), ${files.length} files`);

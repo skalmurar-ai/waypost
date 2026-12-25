@@ -1,1 +1,78 @@
-# waypost
+# Waypost
+
+A private trip planner that installs on Windows, Mac, iPhone and iPad. It holds many trips and keeps them in sync. Saved trips open without internet.
+
+Your trips are never in this code. They live on your devices and in your own Firebase account.
+
+## What it costs
+
+Nothing. No step below needs a payment card. If a page asks for one, stop: you are on the wrong option.
+
+| Job | Service | Plan |
+| --- | --- | --- |
+| Sign-in and sync | Firebase | Spark (free) |
+| Web address | GitHub Pages | Free with a public repository |
+| Map, search, opening hours | OpenStreetMap services | Free, for light personal use |
+| Drive times | OSRM, run by FOSSGIS | Free, for light personal use |
+| Directions | Google Maps links | Free, no account key |
+
+## Set it up once
+
+### 1. Private sign-in and sync
+
+1. Go to console.firebase.google.com and create a project. Keep the Spark plan. Google Analytics is not needed.
+2. Open **Authentication**, choose **Get started**, and turn on **Email/Password**.
+3. Under **Users**, choose **Add user**. Enter your email and a strong password. This is your sign-in.
+4. Under **Settings**, **User actions**, turn off **Enable create (sign-up)**, so nobody else can make an account.
+5. Open **Firestore Database** and create a database in production mode, in a region near you.
+6. Under **Rules**, replace everything with the contents of `firestore.rules` and publish.
+7. In **Project settings**, **Your apps**, add a web app. Copy the `firebaseConfig` values into `public/config.js`:
+
+```js
+window.WAYPOST_CONFIG = {
+  firebase: { apiKey: '…', authDomain: '…', projectId: '…', appId: '…' },
+};
+```
+
+These values only name your project. The password and the rules in step 6 protect your trips.
+
+### 2. Web address
+
+1. Put this folder in a **public** GitHub repository. Free accounts can only publish a web address from a public one. It holds the app, never your trips.
+2. In the repository, open **Settings**, **Pages**, and set **Source** to **GitHub Actions**.
+3. Each change to `main` is tested and published to `https://<your name>.github.io/<repository>/`.
+
+### 3. Install it
+
+- **iPhone and iPad:** open the address in Safari, tap **Share**, then **Add to Home Screen**.
+- **Windows:** open it in Edge or Chrome and choose **Install** in the address bar.
+- **Mac:** in Safari choose **File**, **Add to Dock**. In Chrome choose **Install** in the address bar.
+
+Sign in once on each device while online.
+
+## Compare routes
+
+- **Options** save different versions of one trip. Tap **Option A** or **Option B** to switch the whole app. **Compare** shows nights, hotel dates, drive times, days and problems side by side.
+- Each option keeps its own nights, city order and day plan. Flights, hotels, the car and saved places are shared.
+- **Lock** a city in **Edit route** to stop any change that would move its dates. Flights can be locked too.
+- **Hotel ideas** stay marked “Idea, not booked” until you say you booked one. Parking shows as yes, no or unconfirmed, with its source.
+
+## How it checks things
+
+- **Places** come from OpenStreetMap listings, each with a link. You can also type one in.
+- **Halal status** is “Unconfirmed” until you record how you checked, the web page if there is one, and the date. A map tag alone never counts as confirmed.
+- **Opening hours** show their source and date checked. Every planned place is tested against its actual date, including public holidays. Missing hours show as “to check”, never as open.
+- **Left out:** bars, pubs, clubs, casinos, places that sell or are listed as serving alcohol, and names that suggest them. Many listings do not mention alcohol, so ask if it matters.
+- **Booking references and ticket numbers** are refused when you save a form and removed from trip files you open.
+
+## Limits
+
+- The background map needs internet. OpenStreetMap does not allow saving it for offline use. Pins, plans and details still work.
+- Drive times ignore traffic.
+- Changing the route does not change real bookings. The app tells you which ones to change.
+
+## For developers
+
+`npm ci`, then `npm test` (logic), `npm run build` (output in `dist`), `npm run serve` (local copy).
+
+The two-device test needs the Firebase emulators and Playwright: run `firebase emulators:start --project demo-waypost`, then `EMULATOR=1 OUT=dist-emu npm run build` then `npm run e2e` and `npm run e2e:options`.
