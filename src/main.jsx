@@ -202,5 +202,12 @@ function App() {
 render(<App />, document.getElementById('app'));
 store.init(window.WAYPOST_CONFIG).catch(() => store.set({ sync: 'error' }));
 import('./core/holidays.js').then((m) => { setHolidayProvider(m.holidayLookup); store.set({ holidays: true }); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // A new version installs in the background. Show it at once, but never while someone is filling in a form.
+  const sw = navigator.serviceWorker, updating = !!sw.controller;
+  let ready = false;
+  const show = () => { if (ready && !document.querySelector('dialog[open], [role=dialog]') && !document.activeElement?.matches('input, select, textarea')) { ready = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { ready = updating; show(); });
+  sw.register('./sw.js').then((reg) => document.addEventListener('visibilitychange', () => { show(); if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+}
 export { activeStops, uid };
