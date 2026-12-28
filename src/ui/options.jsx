@@ -8,7 +8,7 @@ import { Dialog, Icon, stopColor } from './bits.jsx';
 /** One tap changes which saved route the whole app shows. */
 export function OptionSwitch({ trip, change, onCompare }) {
   const opts = optionList(trip);
-  if (!opts.length) return null;
+  if (opts.length < 2) return null; // one route left: nothing to switch
   const cur = optionOf(trip);
   return (
     <div class="optswitch">
@@ -31,13 +31,13 @@ export function CompareOptions({ raw, trip, change, onClose }) {
   return (
     <Dialog title="Compare options" wide onClose={onClose} footer={<>
       <button class="btn" onClick={() => change('New option saved, copied from the one you were on', (t) => { addOption(t); })}><Icon n="plus" />Save a new option</button>
-      {opts.length > 2 && <button class="btn danger" onClick={() => change(`Option ${opts.find((o) => o.id === cur).name} deleted`, (t) => dropOption(t, cur))}>Delete the one in use</button>}
     </>}>
-      {!opts.length && <p>You have one route so far. Save a new option to try other nights or another order, then compare the two here. Your current route is kept.</p>}
-      {opts.length > 0 && <>
+      {opts.length < 2 && <p>You have one route so far. Save a new option to try other nights or another order, then compare the two here. Your current route is kept.</p>}
+      {opts.length > 1 && <>
         <p class="hint">Flights, places and hotels are shared. Each option keeps its own nights and day plan.{lockedEnd > cols[0].a.route.start ? ` Days before ${fmtShort(lockedEnd)} are locked and the same in every option.` : ''}</p>
         <div class="cmp" role="table" aria-label="Options side by side" style={{ '--n': cols.length }}>
           {cells('', (c) => <><b class="cmp-h">Option {c.name}</b>{c.id === cur ? <span class="ok-t">In use</span> : <button class="btn small primary" onClick={() => { change(`Option ${c.name} is now your route`, (t) => { t.option = c.id; }); onClose(); }}>Use {c.name}</button>}</>, 'head')}
+          {cells('Delete', (c) => c.id === cur ? <small>You are using this one</small> : <button class="btn small danger" onClick={() => { change(`Option ${c.name} deleted, your route is unchanged`, (t) => dropOption(t, c.id)); onClose(); }}>Delete {c.name}</button>)}
           {cells('Hotel nights', (c) => <ul>{c.a.route.stops.filter((s) => !s.locked).map((s) => <li key={s.id}><i style={{ background: stopColor(trip, s.id) }} /><span><b>{s.name}</b> {s.nights}<small>{fmtRange(s.start, s.end)}</small></span></li>)}</ul>)}
           {cells('City to city', (c) => <ul>{c.a.legs.map((l) => <li key={l.to.id}><span>{l.from.name} to {l.to.name}<small>{!l.leg ? 'not known' : l.leg.none ? 'No road' : `${l.leg.est ? 'about ' : ''}${fmtDur(l.leg.min)}, ${Math.round(l.leg.km)} km`}</small></span></li>)}</ul>)}
           {cells('All driving', (c) => <><b>{total(c)}</b><small>with stops on the way, {fmtRange(lockedEnd, c.a.route.end)}</small></>)}

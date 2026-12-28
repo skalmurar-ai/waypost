@@ -63,7 +63,9 @@ export function addOption(t, name) {
   const n = Math.max(1, have.length);
   let key = 'b';
   for (let i = n; t.options[key]; i++) key = 'o' + i + Date.now().toString(36);
-  t.options[key] = { name: name || String.fromCharCode(65 + n), order: (have.at(-1)?.order ?? 0) + 1, plan: structuredClone(plan) };
+  // The first letter nobody is using, so deleting A and saving again never makes two Bs.
+  const used = optionList(t).map((o) => o.name), letter = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((x) => !used.includes(x)) || String(n + 1);
+  t.options[key] = { name: name || letter, order: (have.at(-1)?.order ?? 0) + 1, plan: structuredClone(plan) };
   t.option = key;
   return key;
 }

@@ -53,6 +53,7 @@ Sign in once on each device while online.
 ## Compare routes
 
 - **Options** save different versions of one trip. Tap **Option A** or **Option B** to switch the whole app. **Compare** shows nights, hotel dates, drive times, days and problems side by side.
+- **Compare** also has **Delete** for any option you are not using. Your route, hotels and costs stay.
 - Each option keeps its own nights, city order and day plan. Flights, hotels, the car and saved places are shared.
 - **Lock** a city in **Edit route** to stop any change that would move its dates. Flights can be locked too.
 - **Hotel ideas** stay marked “Idea, not booked” until you say you booked one. Parking shows as yes, no or unconfirmed, with its source.

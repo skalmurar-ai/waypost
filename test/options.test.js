@@ -77,3 +77,9 @@ test('a trip file keeps its options and drops junk', () => {
   assert.equal(viewOf(trip).places.p.time, undefined);
   assert.equal(days(trip, 'a'), 'V3 S1 Z2'); assert.equal(trip.stops.v.locked, true);
 });
+
+test('after deleting one of two, the route stays the same and a new option gets a free letter', () => {
+  const t = { startDate: '2027-05-03', stops: { x: { name: 'X', nights: 2, order: 0 } }, places: {} };
+  addOption(t); t.option = 'a'; dropOption(t, 'b'); assert.deepEqual(optionList(t).map((o) => o.name), ['A']); assert.equal(viewOf(t).stops.x.nights, 2); addOption(t); assert.deepEqual(optionList(t).map((o) => o.name), ['A', 'B']);
+  dropOption(t, 'a'); addOption(t); assert.deepEqual(optionList(t).map((o) => o.name).sort(), ['A', 'B']);
+});
