@@ -71,12 +71,13 @@ export function start(config, { set, state }) {
     retry: () => check(),
     signIn: (e, p) => signInWithEmailAndPassword(auth, e.trim(), p),
     reset: (e) => sendPasswordResetEmail(auth, e.trim()),
-    async signOut(force) {
+    async signOut(force, before) {
       if (!force) {
         const done = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise((r) => setTimeout(() => r(false), 2500))]);
         if (!done) return false;
       }
       stop?.();
+      await before?.().catch(() => {});
       await signOut(auth);
       // Leave nothing private behind on a shared computer.
       await terminate(db);

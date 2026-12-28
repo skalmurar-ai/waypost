@@ -1,0 +1,11 @@
+rules_version = '2';
+// The same shape of rules Money Tracker uses: one owner, five collections, nothing else.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{collection}/{item} {
+      allow read, write: if request.auth != null && request.auth.uid == 'owner'
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && uid == request.auth.uid && collection in ['meta', 'subs', 'debts', 'trips', 'tx'];
+    }
+  }
+}

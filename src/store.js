@@ -35,8 +35,10 @@ const local = {
 };
 export const clearLocalTrips = () => Object.keys(localTrips()).forEach((id) => local.remove(id));
 let backend = local;
+let forget = null;
 
 export async function init(config) {
+  forget = config?.money ? async () => (await import('./moneylink.js')).disconnect(config.money) : null;
   if (config?.firebase) {
     set({ mode: 'cloud', auth: 'loading', sync: 'connecting' });
     const cloud = await import('./cloud.js');
@@ -51,7 +53,7 @@ export const auth = {
   signIn: (e, p) => backend.signIn(e, p),
   reset: (e) => backend.reset(e),
   retry: () => backend.retry?.(),
-  signOut: (force) => backend.signOut(force),
+  signOut: (force) => backend.signOut(force, forget),
 };
 function commit(id, changes, next) {
   backend.write(id, changes, next); // throws before state changes if the device is full

@@ -7,4 +7,14 @@ window.WAYPOST_CONFIG = {
     projectId: 'waypost-f1c49',
     appId: '1:129552405723:web:c073f22e1f5644c6aca8fe',
   },
+  // Optional: the owner's separate Money Tracker app, for “Copy from Money Tracker” in Costs. Remove to hide it.
+  // Also public identifiers. Reading anything there needs that app's own login.
+  money: {
+    firebase: {
+      apiKey: 'AIzaSyBVErhcCUE0oDz7M2KTcBSC7BHYvlL21nM',
+      authDomain: 'money-tracker-eeeda.firebaseapp.com',
+      projectId: 'money-tracker-eeeda',
+      appId: '1:339238609529:web:e0e97dea48f9c289acaaa8',
+    },
+  },
 };

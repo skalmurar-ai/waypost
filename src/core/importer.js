@@ -40,6 +40,10 @@ export function cleanTrip(raw) {
   }
   if (CURRENCIES.includes(raw.cur)) t.cur = raw.cur;
   for (const [k, r] of Object.entries(raw.rates || {})) if (/^[A-Z]{3}_[A-Z]{3}$/.test(k) && k.split('_').every((x) => CURRENCIES.includes(x)) && typeof r === 'number' && r > 0 && r < 1e6) (t.rates ||= {})[k] = r;
+  if (typeof raw.money?.src === 'string') {
+    const map = (m, ok) => Object.fromEntries(Object.entries(m || {}).filter(([k, v]) => /^[\w-]{1,80}$/.test(k) && typeof v === 'string' && ok.test(v)).slice(0, 5000));
+    t.money = { src: raw.money.src.slice(0, 80), got: map(raw.money.got, /^\w{1,12}$/), keep: map(raw.money.keep, /^(add|skip|b:(stays|flights|cars):[\w*-]{1,80})$/) };
+  }
   if (raw.people > 0) t.people = Math.min(99, Math.round(+raw.people) || 1);
   for (const [id, o] of Object.entries(raw.options || {}).slice(0, 12)) {
     if (!o?.name) continue;

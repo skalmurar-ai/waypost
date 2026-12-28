@@ -173,3 +173,5 @@ dialog .msg+.field{margin-top:.9rem}
 .day,.tray{padding:.8rem .7rem}.dlg-foot .btn{padding-inline:.75em}.leg{padding-left:36px}
 }
 @media (prefers-reduced-motion:no-preference){dialog[open]{animation:up .18s ease-out}@keyframes up{from{transform:translateY(14px);opacity:0}}}
+.card.moneycopy{display:grid;gap:.7rem;justify-items:start;margin-top:1rem}.moneycopy h3{margin:0!important;padding:0}.moneycopy p{margin:0}.moneycopy .actions{margin:0;flex-wrap:wrap}
+.heldlist{list-style:none;margin:1rem 0 0;padding:0}.heldlist li{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;padding:.8rem 0;border-top:1px solid var(--line)}.heldlist li>div{flex:1 1 12rem;min-width:0}.heldlist small{display:block}.held-btns{display:flex;gap:.5rem;flex-wrap:wrap}

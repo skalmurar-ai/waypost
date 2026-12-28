@@ -1,7 +1,7 @@
 // Field-level diffs, so two devices editing different things never overwrite each other.
 export const COLLECTIONS = ['stops', 'flights', 'stays', 'cars', 'places', 'legs', 'costs'];
 // How many levels below the top are compared one by one: id > field, or for route options id > plan > stops|places > id > field.
-const DEPTH = { ...Object.fromEntries(COLLECTIONS.map((c) => [c, 2])), options: 5, rates: 1 };
+const DEPTH = { ...Object.fromEntries(COLLECTIONS.map((c) => [c, 2])), options: 5, rates: 1, money: 2 };
 const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const clone = (x) => JSON.parse(JSON.stringify(x));

@@ -81,6 +81,18 @@ Hotels that are not booked have a **Remove** button, and a city with several ide
 - **Left out:** bars, pubs, clubs, casinos, places that sell or are listed as serving alcohol, and names that suggest them. Many listings do not mention alcohol, so ask if it matters.
 - **Booking references and ticket numbers** are refused when you save a form and removed from trip files you open.
 
+## Copy from Money Tracker
+
+If `money` is set in `public/config.js`, **Costs** can copy trip spending from the owner's separate Money Tracker app.
+
+- Sign in once per device with that app's login. Its password is never stored here.
+- It only reads trip spending, and never writes to Money Tracker.
+- It copies by itself when Costs opens. Every entry has a fixed id, so it cannot be copied twice.
+- Entries that match a hotel, flight, car or spending already in the trip are left out and listed under **left out**, with **Add anyway**.
+- Edits and deletions in Money Tracker follow. A copy you remove here stays removed.
+
+The rules are in `src/core/moneycopy.js`. `npm run e2e:money` needs a second emulator, see the top of `test/e2e-money.mjs`.
+
 ## If it does not say Synced
 
 Tap the message for the reason. **Offline** means no request gets through. **Sync is blocked** means the internet works but something on the device, usually an ad blocker or VPN, stops live updates. The app keeps your changes and keeps trying.

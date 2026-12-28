@@ -3,6 +3,8 @@ import { list, stayDates, uid } from '../core/route.js';
 import { fmtRange, fmtShort, today } from '../core/dates.js';
 import { CURRENCIES, convert, fmtMoney, isAmount, KINDS, mainCur, owed, parseAmount, ratePair, spending, sumText } from '../core/money.js';
 import { update } from '../store.js';
+import { COPY } from '../core/moneycopy.js';
+import { MoneyCopy } from './moneycopy.jsx';
 import { Dialog, Field, Form, Icon, toast } from './bits.jsx';
 
 const num = (text) => { try { return parseAmount(text); } catch { return null; } };
@@ -66,6 +68,7 @@ export function CostsView({ trip, tripId, a }) {
         {s.owing && <dl class="split owing"><div><dt>Still to pay</dt><dd class="owe">{sumText(s.left, s.cur)}</dd></div><div><dt>Full cost when all is paid</dt><dd>{sumText(s.full, s.cur)}</dd></div></dl>}
         {s.groups.length > 0 && <dl class="split" aria-label="Paid so far, by type">{s.groups.map((g) => <div key={g.k}><dt>{g.label}</dt><dd>{sumText(g, s.cur)}</dd></div>)}</dl>}
       </section>
+      <MoneyCopy trip={trip} tripId={tripId} route={a.route} />
       <section><h3>Hotels</h3>
         {hotels.length ? <ul class="card costlist">{hotels.map((r) => Row(r, staySub(r.item)))}</ul> : <p class="hint">Hotels you have booked appear here. Add them in “Stays and car”.</p>}
         {missing > 0 && <p class="hint">{missing} {missing === 1 ? 'hotel has' : 'hotels have'} no price yet, so the total is not complete.</p>}
@@ -75,7 +78,7 @@ export function CostsView({ trip, tripId, a }) {
         {by('flights').length > 1 && <p class="hint">If you paid one price for several flights, put it on one of them.</p>}
       </section>}
       <section><h3>Other spending</h3>
-        {extras.length ? <ul class="card costlist">{extras.map((r) => Row(r, [KINDS[r.item.kind] || KINDS.other, r.item.date && fmtShort(r.item.date)].filter(Boolean).join(', ')))}</ul> : <p class="hint">Food, tickets, fuel and anything else. Tap “Add spending”.</p>}
+        {extras.length ? <ul class="card costlist">{extras.map((r) => Row(r, [KINDS[r.item.kind] || KINDS.other, r.item.date && fmtShort(r.item.date), r.id.startsWith(COPY) && 'from Money Tracker'].filter(Boolean).join(', ')))}</ul> : <p class="hint">Food, tickets, fuel and anything else. Tap “Add spending”.</p>}
       </section>
       <section><h3>Currency</h3>
         <div class="grid2">
