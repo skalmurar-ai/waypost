@@ -9,6 +9,7 @@
     "e2e": "node test/e2e.mjs",
     "e2e:options": "node test/e2e-options.mjs",
     "e2e:costs": "node test/e2e-costs.mjs",
+    "e2e:sync": "node test/e2e-sync.mjs",
     "serve": "node build.mjs && node test/serve.mjs"
   },
   "dependencies": {

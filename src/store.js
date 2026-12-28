@@ -10,7 +10,7 @@ export const state = {
   raw: {},              // trips as stored
   trips: {},            // the same trips with their chosen route option applied
   loaded: false,
-  sync: 'device',       // device | synced | saving | offline | error
+  sync: 'device',       // device | connecting | synced | saving | offline | blocked | error
 };
 export const subscribe = (fn) => (subs.add(fn), () => subs.delete(fn));
 export const getVersion = () => version;
@@ -38,7 +38,7 @@ let backend = local;
 
 export async function init(config) {
   if (config?.firebase) {
-    set({ mode: 'cloud', auth: 'loading', sync: 'offline' });
+    set({ mode: 'cloud', auth: 'loading', sync: 'connecting' });
     const cloud = await import('./cloud.js');
     backend = cloud.start(config, { set, state });
   } else {
@@ -50,6 +50,7 @@ export async function init(config) {
 export const auth = {
   signIn: (e, p) => backend.signIn(e, p),
   reset: (e) => backend.reset(e),
+  retry: () => backend.retry?.(),
   signOut: (force) => backend.signOut(force),
 };
 function commit(id, changes, next) {

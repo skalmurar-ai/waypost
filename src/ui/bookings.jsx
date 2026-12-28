@@ -86,6 +86,7 @@ export function StaysView({ trip, tripId, a }) {
         {h.bookingUrl && <ExtLink class="btn small" href={h.bookingUrl}>Booking.com</ExtLink>}
         {h.phone && <a class="btn small" href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}>Call</a>}
         {d && !d.over && (booked ? <span class="ok-t">Booked for these dates</span> : <button class="btn small" onClick={() => { const u = update(tripId, (t) => Object.assign(t.stays[h.id], { bookedFrom: d.in, bookedTo: d.out, idea: undefined })); toast(`${h.name} marked as booked for ${fmtRange(d.in, d.out)}`, u); }}>{h.idea ? 'I booked this one' : 'Mark these dates as booked'}</button>)}
+        {!(booked || h.bookedFrom) && <button class="btn small danger" aria-label={`Remove ${h.name}`} onClick={remover(tripId, 'stays', h.id, h.name, () => {})}>Remove</button>}
       </div>
     </li>;
   };
@@ -96,9 +97,11 @@ export function StaysView({ trip, tripId, a }) {
       {lost.length > 0 && <section><h3>Not on your route</h3><ul class="cards">{lost.map(Stay)}</ul></section>}
       {route.stops.map((s) => {
         const mine = stays.filter((h) => h.stopId === s.id).sort((x, y) => (x.idea ? 1 : 0) - (y.idea ? 1 : 0) || (x.from | 0) - (y.from | 0));
+        const ideas = mine.filter((h) => h.idea);
         return <section key={s.id} class="citygroup" style={{ '--c': stopColor(trip, s.id) }}>
           <h3><i />{s.name}<span class="sub">{fmtRange(s.start, s.end)}</span></h3>
           {mine.length > 0 && <ul class="cards">{mine.map(Stay)}</ul>}
+          {ideas.length > 1 && <button class="link danger" onClick={() => { const u = update(tripId, (t) => { for (const h of ideas) delete t.stays[h.id]; }); toast(`${ideas.length} hotel ideas in ${s.name} removed`, u); }}>Remove all {ideas.length} hotel ideas in {s.name}</button>}
           {!mine.some((h) => !h.idea) && <button class="btn dashed" onClick={() => setEd({ stopId: s.id })}><Icon n="plus" />Add hotel in {s.name}</button>}
           {!mine.some((h) => !h.idea) && s.nights > 0 && <p class="rooms"><ExtLink href={roomsUrl(s)}>See rooms and prices for {fmtRange(s.start, s.end)}</ExtLink><span class="hint"> on Booking.com{trip.people ? `, ${trip.people} people` : ''}</span></p>}
         </section>;

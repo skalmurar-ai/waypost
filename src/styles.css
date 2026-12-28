@@ -22,6 +22,7 @@ a{color:var(--green)}
 .btn.danger{color:var(--bad)}.btn.small{min-height:40px;padding:.2em .75em .1em;font-size:.92rem}
 .btn.dashed{border-style:dashed;background:none;width:100%}
 .link{background:none;border:0;padding:.4em 0;color:var(--green);text-decoration:underline;text-underline-offset:3px;text-align:left}
+.link.danger{color:var(--bad);margin-top:.4rem}
 .icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;border:0;border-radius:8px;background:none;color:var(--ink)}
 .icon-btn:hover{background:var(--sunk)}.icon-btn:disabled{opacity:.3}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}.actions.tight{margin:.2rem 0 1rem}
@@ -73,7 +74,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0A1
 .foot{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center;margin-top:2.4rem;color:var(--muted);font-size:.9rem}
 .install{display:flex;gap:1rem;align-items:center;justify-content:space-between;color:var(--muted);margin:.4rem 0}
 .signin{max-width:380px;margin:0 auto;padding:16dvh 1.4rem 2rem;display:grid;gap:1rem}.signin form{display:grid}.signin .link{justify-self:center;margin-top:.6rem}.signin .btn{margin-top:.4rem}
-.sync{font-size:.85rem;color:var(--muted);white-space:nowrap}.sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:.45em}.sync.synced::before{background:var(--ok)}.sync.saving::before,.sync.offline::before{background:var(--warn)}.sync.error::before{background:var(--bad)}
+.sync{font-size:.85rem;color:var(--muted);white-space:nowrap}.sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:.45em}.sync.synced::before{background:var(--ok)}.sync.saving::before,.sync.connecting::before,.sync.offline::before{background:var(--warn)}.sync.error::before,.sync.blocked::before{background:var(--bad)}button.sync{border:0;background:none;padding:.6em .2em;min-height:44px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.para+.para{margin-top:.7rem}
 
 /* trip shell */
 .trip{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -156,7 +157,7 @@ dialog .msg+.field{margin-top:.9rem}
 .toast-wrap{position:fixed;left:0;right:0;bottom:calc(var(--bar) + 1rem + var(--safe-b));display:grid;place-items:center;pointer-events:none;z-index:50;padding:0 1rem}
 .toast{pointer-events:auto;display:flex;gap:1.2rem;align-items:center;background:var(--ink);color:var(--bg);padding:.75em 1.1em .65em;border-radius:10px;max-width:520px;box-shadow:0 6px 24px #0006}.toast button{background:none;border:0;color:inherit;font-weight:750;text-decoration:underline;text-underline-offset:3px;padding:.2em}
 
-@media (max-width:1100px){.top .sync{font-size:0}.top .sync::before{margin:0 .3rem;width:11px;height:11px}.tabs a{padding-inline:.7rem}}
+@media (max-width:1100px){.top .sync{font-size:0}.top .sync::before{margin:0 .3rem;width:11px;height:11px}.top button.sync{width:44px;padding:0;display:grid;place-items:center}.tabs a{padding-inline:.7rem}}
 @media (max-width:900px){.planview{grid-template-columns:minmax(0,1fr)}.trays{display:contents}.tray,.days{grid-column:1;grid-row:auto}.days{order:1}.tray.ideas{order:2}.mapview{grid-template-columns:280px 1fr}.fabs{left:296px}}
 @media (max-width:760px){
 :root{--bar:58px}

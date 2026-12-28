@@ -4,7 +4,7 @@ import { list, placeDate } from '../core/route.js';
 import { fmtDur, fmtLong, isRamadan, today, toTime } from '../core/dates.js';
 import { holidayName } from '../core/hours.js';
 import { gmapsRoute, hasLoc } from '../core/geo.js';
-import { DaySelect, doMove, HalalBadge } from './places.jsx';
+import { DaySelect, doMove, HalalBadge, RemoveIdea } from './places.jsx';
 import { ExtLink, Icon, stopColor } from './bits.jsx';
 
 function DropList({ date, tripId, children, class: c }) {
@@ -53,6 +53,7 @@ export function PlanView({ trip, tripId, a, openPlace, addPlace }) {
           </span>
         </button>
         <span class="mover"><DaySelect trip={trip} route={route} place={p} onPick={(d) => doMove(tripId, p.id, d)} /><Icon n="plan" /></span>
+        {p.day == null && <RemoveIdea tripId={tripId} place={p} />}
       </div>
     </li>
   );

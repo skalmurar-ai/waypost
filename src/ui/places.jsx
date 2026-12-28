@@ -55,6 +55,8 @@ export function doMove(tripId, id, date, index) {
   if (undo) toast(msg, undo);
 }
 
+/** Takes a saved idea off the trip in one tap. Undo brings it back. */
+export const RemoveIdea = ({ tripId, place }) => <button class="icon-btn" aria-label={`Remove ${place.name}`} title="Remove" onClick={() => { const undo = update(tripId, (t) => { delete t.places[place.id]; }); toast(`${place.name} removed`, undo); }}><Icon n="close" size={18} /></button>;
 export function PlaceSheet({ trip, tripId, id, a, onClose, onSwap }) {
   const [edit, setEdit] = useState(false);
   const p = trip.places[id] && { id, ...trip.places[id] };

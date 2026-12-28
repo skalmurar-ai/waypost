@@ -26,8 +26,18 @@ function useHash() {
   useEffect(() => { const f = () => { set(parse()); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return r;
 }
-const SYNC = { device: 'On this device only', synced: 'Synced', saving: 'Saving…', offline: 'Offline, changes will sync later', error: 'Sync problem: check your internet and sign-in' };
-const Sync = ({ s }) => <span class={`sync ${s.sync}`} role="status">{SYNC[s.sync]}</span>;
+const SYNC = { device: 'On this device only', connecting: 'Connecting…', synced: 'Synced', saving: 'Saving…', offline: 'Offline, changes will sync later', blocked: 'Sync is blocked on this device', error: 'Sync problem: sign in again' };
+const HELP = {
+  offline: ['This device cannot reach your account. Your trips still open, and changes are kept here until the internet is back.', 'If other websites work, turn off any VPN and try again.'],
+  blocked: ['Your internet works and your account answers, but something on this device is blocking live sync. Your changes are safe here until it gets through.', 'It is usually an ad blocker, a VPN or security software. Turn it off for this website, then try again. In a browser, a private window without extensions is a quick way to test.'],
+  error: ['Your account did not accept this device’s sign-in. Your trips still open here.', 'If trying again does not help, sign out from the Trips page and sign in again. If it warns about unsynced changes, choose “Stay signed in” and save your trip to a file first.'],
+};
+function Sync({ s }) {
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), help = HELP[s.sync];
+  return <><span role="status">{help ? <button class={`sync ${s.sync}`} onClick={() => setOpen(true)}>{SYNC[s.sync]}</button> : <span class={`sync ${s.sync}`}>{SYNC[s.sync]}</span>}</span>
+    {open && <Dialog title={help ? SYNC[s.sync] : 'Sync'} onClose={() => setOpen(false)}>{help ? help.map((x) => <p key={x} class="para">{x}</p>) : <p>{s.sync === 'synced' ? 'Everything is synced.' : 'Connecting to your account…'}</p>}
+      <div class="actions">{s.sync !== 'synced' && <button class="btn primary" disabled={busy} onClick={async () => { setBusy(true); await store.auth.retry(); setBusy(false); }}>{busy ? 'Trying…' : 'Try again'}</button>}<button class="btn" onClick={() => setOpen(false)}>Close</button></div></Dialog>}</>;
+}
 
 let installEvent = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; store.set({}); });
@@ -98,7 +108,7 @@ function Home({ s }) {
 const failed = new Map();
 let working = false;
 async function fillLegs(tripId) {
-  if (working || !navigator.onLine) return;
+  if (working) return;
   working = true;
   try {
     for (let guard = 0; guard < 200; guard++) {
@@ -171,7 +181,7 @@ function Trip({ s, id, tab }) {
       {tab === 'flights' && <FlightsView trip={trip} tripId={id} a={a} />}
       {tab === 'stays' && <StaysView trip={trip} tripId={id} a={a} />}
       {tab === 'costs' && <CostsView trip={trip} tripId={id} a={a} />}
-      {tab === 'map' && <MapView trip={trip} a={a} openPlace={setSheet} addPlace={setFinder} />}
+      {tab === 'map' && <MapView trip={trip} tripId={id} a={a} openPlace={setSheet} addPlace={setFinder} />}
       {tab === 'plan' && (a.route.stops.length ? <PlanView trip={trip} tripId={id} a={a} openPlace={setSheet} addPlace={setFinder} /> : <div class="page"><div class="empty"><p>Your day plan is built from your route.</p><button class="btn primary" onClick={() => setRouting(true)}>Add your first city</button></div></div>)}
     </main>
     {sheet && trip.places[sheet] && !finder && <PlaceSheet key={sheet} trip={trip} tripId={id} id={sheet} a={a} onClose={() => setSheet(null)} onSwap={(p) => setFinder({ swap: p })} />}

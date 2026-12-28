@@ -61,6 +61,10 @@ Sign in once on each device while online.
 
 In **Add hotel** or **Edit**, paste what Booking.com gives you when you share a hotel. The app reads the name from the message, and the dates from a full link, then looks up the address on the map. Booking.com does not let other apps read its pages, so prices, parking and check-in times are typed by hand. Confirmation pages are refused.
 
+## Remove suggestions
+
+Hotels that are not booked have a **Remove** button, and a city with several ideas has one button for all of them. Saved places without a day have an **✕** in the plan and the map list. For anything planned or booked, open it and choose **Remove**. **Undo** shows for a few seconds.
+
 ## Costs
 
 - Put what you paid on each hotel, flight and car, and add other spending such as food and tickets. The **Costs** page adds it all up.
@@ -75,6 +79,10 @@ In **Add hotel** or **Edit**, paste what Booking.com gives you when you share a 
 - **Left out:** bars, pubs, clubs, casinos, places that sell or are listed as serving alcohol, and names that suggest them. Many listings do not mention alcohol, so ask if it matters.
 - **Booking references and ticket numbers** are refused when you save a form and removed from trip files you open.
 
+## If it does not say Synced
+
+Tap the message for the reason. **Offline** means no request gets through. **Sync is blocked** means the internet works but something on the device, usually an ad blocker or VPN, stops live updates. The app keeps your changes and keeps trying.
+
 ## Limits
 
 - The background map needs internet. OpenStreetMap does not allow saving it for offline use. Pins, plans and details still work.
@@ -85,4 +93,4 @@ In **Add hotel** or **Edit**, paste what Booking.com gives you when you share a 
 
 `npm ci`, then `npm test` (logic), `npm run build` (output in `dist`), `npm run serve` (local copy).
 
-The two-device test needs the Firebase emulators and Playwright: run `firebase emulators:start --project demo-waypost`, then `EMULATOR=1 OUT=dist-emu npm run build` then `npm run e2e`, `npm run e2e:options` and `npm run e2e:costs`.
+The two-device test needs the Firebase emulators and Playwright: run `firebase emulators:start --project demo-waypost`, then `EMULATOR=1 OUT=dist-emu npm run build` then `npm run e2e`, `npm run e2e:options`, `npm run e2e:costs` and `npm run e2e:sync`.

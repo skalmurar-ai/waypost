@@ -14,7 +14,6 @@ function spaced(host, gap, job) {
   return result;
 }
 async function getJson(url, opts = {}, ms = 25000) {
-  if (!navigator.onLine) throw new Error('You are offline. Searching needs internet; your saved trips still work.');
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
@@ -23,6 +22,7 @@ async function getJson(url, opts = {}, ms = 25000) {
     if (!r.ok) throw new Error('The free map service did not answer. Try again shortly.');
     return await r.json();
   } catch (e) {
+    if (!navigator.onLine && e instanceof TypeError) throw new Error('You are offline. Searching needs internet; your saved trips still work.');
     if (e.name === 'AbortError' || e instanceof TypeError || e instanceof SyntaxError) throw new Error('The free map service did not answer. Try again shortly.');
     throw e;
   } finally { clearTimeout(t); }
@@ -176,7 +176,6 @@ export async function refreshHours(osmIds) {
 export async function driveLeg(a, b) {
   const url = `${OSRM}/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`;
   return spaced('osrm', 1100, async () => {
-    if (!navigator.onLine) throw new Error('offline');
     const r = await fetch(url);
     const j = await r.json().catch(() => null);
     if (j?.code === 'Ok') {

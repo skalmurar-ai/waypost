@@ -5,18 +5,19 @@ import { list, placeDate, stayDates } from '../core/route.js';
 import { fmtShort } from '../core/dates.js';
 import { gmapsTo, hasLoc } from '../core/geo.js';
 import { ExtLink, Icon, iconPath, stopColor, useOnline } from './bits.jsx';
-import { HalalBadge } from './places.jsx';
+import { HalalBadge, RemoveIdea } from './places.jsx';
 
 const pin = (color, icon, cls) => L.divIcon({
   className: `pin ${cls}`, iconSize: [36, 36], iconAnchor: [18, 18],
   html: `<span style="--c:${color}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPath(icon)}"/></svg></span>`,
 });
-export function MapView({ trip, a, openPlace, addPlace }) {
+export function MapView({ trip, tripId, a, openPlace, addPlace }) {
   const el = useRef(), map = useRef(), layer = useRef(), fitted = useRef(''), signs = useRef(0);
   const [city, setCity] = useState('all');
   const [type, setType] = useState('all');
   const [showList, setShowList] = useState(false);
   const online = useOnline();
+  const [tiles, setTiles] = useState(null); // what really happened to the last map image
   const { route } = a;
   const places = list(trip.places);
   const used = [...new Set(places.map((p) => p.type))];
@@ -30,7 +31,7 @@ export function MapView({ trip, a, openPlace, addPlace }) {
   useEffect(() => {
     const m = map.current = L.map(el.current, { zoomControl: false, worldCopyJump: true }).setView([30, 20], 2);
     L.control.zoom({ position: 'bottomright', zoomInTitle: 'Zoom in', zoomOutTitle: 'Zoom out' }).addTo(m);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, routes by OSRM' }).addTo(m);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, routes by OSRM' }).on('tileload', () => setTiles(true)).on('tileerror', () => setTiles(false)).addTo(m);
     m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
     // Zoomed out, pins would pile up, so only the city signs (with a count) are shown.
     m.on('zoomend', () => el.current?.classList.toggle('far', m.getZoom() < 9 && signs.current > 1));
@@ -87,11 +88,12 @@ export function MapView({ trip, a, openPlace, addPlace }) {
           return <li key={p.id} style={{ '--c': stopColor(trip, p.stopId) }}>
             <button class="rowbtn" onClick={() => openPlace(p.id)}><span class="tag"><Icon n={p.type} size={18} /></span><span class="r-main"><b>{p.name}</b><span class="sub">{d ? fmtShort(d) : p.day == null ? 'Idea, no day yet' : 'Needs a new day'}{!hasLoc(p) && ', no map position'}</span><HalalBadge place={p} plain /></span></button>
             {hasLoc(p) && <ExtLink class="icon-btn" href={gmapsTo(p)}><Icon n="go" /><span class="vh">Directions to {p.name}</span></ExtLink>}
+            {p.day == null && <RemoveIdea tripId={tripId} place={p} />}
           </li>;
         })}</ul>
       </aside>
       <div class="mapbox"><div ref={el} class="leaf" aria-label="Map of your places" />
-        {!online && <p class="offmap">The background map needs internet. Your pins and details still work.</p>}</div>
+        {(tiles === false || (tiles === null && !online)) && <p class="offmap">The background map needs internet. Your pins and details still work.</p>}</div>
       <div class="fabs">
         <button class="btn listtoggle" onClick={() => setShowList(!showList)}><Icon n={showList ? 'map' : 'list'} />{showList ? 'Map' : 'List'}</button>
         <button class="btn primary" onClick={() => addPlace({ stopId: route.byId[theCity] ? theCity : undefined, type: TYPES[type] && type !== 'other' ? type : undefined })}><Icon n="plus" />Add place</button>
