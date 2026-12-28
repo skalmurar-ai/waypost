@@ -28,7 +28,7 @@ export function cleanTrip(raw) {
       const clean = {};
       for (const [k, x] of Object.entries(v)) {
         if (['no', 'osm', 'stopId', 'bookedFrom', 'bookedTo', 'depDate', 'arrDate', 'pickupDate', 'dropDate', 'phone'].includes(k)) clean[k] = typeof x === 'string' ? x.slice(0, 60) : x;
-        else if (k === 'url' || k === 'hoursUrl' || k === 'parkingUrl') { const u = x && safeUrl(x); if (u) clean[k] = u; }
+        else if (k === 'url' || k === 'hoursUrl' || k === 'parkingUrl' || k === 'bookingUrl') { const u = x && safeUrl(x); if (u) clean[k] = u; }
         else clean[k] = scrub(x, v.name || id);
       }
       if ('cost' in clean || 'cur' in clean) { if (!isAmount(clean.cost)) { delete clean.cost; delete clean.cur; } else if (!CURRENCIES.includes(clean.cur)) delete clean.cur; }

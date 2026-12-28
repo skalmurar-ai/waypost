@@ -57,6 +57,10 @@ Sign in once on each device while online.
 - **Lock** a city in **Edit route** to stop any change that would move its dates. Flights can be locked too.
 - **Hotel ideas** stay marked “Idea, not booked” until you say you booked one. Parking shows as yes, no or unconfirmed, with its source.
 
+## Add a hotel from Booking.com
+
+In **Add hotel** or **Edit**, paste what Booking.com gives you when you share a hotel. The app reads the name from the message, and the dates from a full link, then looks up the address on the map. Booking.com does not let other apps read its pages, so prices, parking and check-in times are typed by hand. Confirmation pages are refused.
+
 ## Costs
 
 - Put what you paid on each hotel, flight and car, and add other spending such as food and tickets. The **Costs** page adds it all up.

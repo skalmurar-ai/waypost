@@ -5,6 +5,7 @@ import { gmapsTo, hasLoc } from '../core/geo.js';
 import { carNight } from '../core/plan.js';
 import { safeUrl } from '../core/safety.js';
 import { searchPlace } from '../services.js';
+import { fitStay, namesToTry, readBooking, sameHotel } from '../core/bookinglink.js';
 import { fmtMoney, isAmount, mainCur } from '../core/money.js';
 import { update } from '../store.js';
 import { MoneyFields, moneyFrom } from './costs.jsx';
@@ -82,6 +83,7 @@ export function StaysView({ trip, tripId, a }) {
       <div class="actions">
         {hasLoc(h) ? <ExtLink class="btn small" href={gmapsTo(h)}><Icon n="go" size={18} />Directions</ExtLink> : <button class="btn small" onClick={() => setEd({ id: h.id })}>Add map position</button>}
         {h.website && <ExtLink class="btn small" href={h.website}>Website</ExtLink>}
+        {h.bookingUrl && <ExtLink class="btn small" href={h.bookingUrl}>Booking.com</ExtLink>}
         {h.phone && <a class="btn small" href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}>Call</a>}
         {d && !d.over && (booked ? <span class="ok-t">Booked for these dates</span> : <button class="btn small" onClick={() => { const u = update(tripId, (t) => Object.assign(t.stays[h.id], { bookedFrom: d.in, bookedTo: d.out, idea: undefined })); toast(`${h.name} marked as booked for ${fmtRange(d.in, d.out)}`, u); }}>{h.idea ? 'I booked this one' : 'Mark these dates as booked'}</button>)}
       </div>
@@ -127,30 +129,77 @@ function StayForm({ trip, tripId, route, id, stopId, onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const s = route.byId[sid];
+  const dates0 = stayDates(h, route), was = h.idea ? 'idea' : dates0 && h.bookedFrom === dates0.in && h.bookedTo === dates0.out ? 'booked' : '';
+  const [from, setFrom] = useState(String(h.from | 0));
+  const [nights, setNightsN] = useState(h.nights == null ? '' : String(h.nights));
+  const [link, setLink] = useState(h.bookingUrl);
+  const [read, setRead] = useState(null);
+  const city = (x) => { setSid(x); setFrom('0'); setNightsN(''); };
+  const take = (p, keepName) => { setLoc({ lat: p.lat, lon: p.lon }); if (!keepName) setName(p.name); setAddr(p.address || addr); setSite(p.website || site); setTel(p.phone || tel); setFound(null); };
+  // Fills the form from a pasted Booking.com message or link.
+  const paste = async (text) => {
+    const b = readBooking(text);
+    setErr(''); setFound(null); setRead(null);
+    if (!b) { if (/https?:|www\./i.test(text)) setErr('That is not a Booking.com link. Type the hotel name instead.'); return; }
+    if (!b.url) { setErr('Use the link of the hotel’s own page, not your booking or confirmation page.'); return; }
+    setLink(b.url);
+    if (!b.name) { setErr('This short link does not say which hotel it is. Paste the whole message from Booking.com (“Check out … on Booking.com!”), or type the hotel name below.'); return; }
+    const fit = fitStay(trip, b, sid), stopId = fit.stopId || sid, stop = route.byId[stopId] || trip.stops[stopId];
+    setName(b.name); if (stopId !== sid) city(stopId);
+    if (fit.from !== undefined) { setFrom(String(fit.from)); setNightsN(fit.nights === null ? '' : String(fit.nights)); }
+    const got = ['name', ...(fit.known ? ['city'] : []), ...(fit.from !== undefined ? ['dates'] : [])];
+    const clash = !fit.known ? 'The link does not say which city. Check the city below.' : fit.clash ? `The link is for ${fmtRange(b.in, b.out)}, which does not fit your route. Check the dates.` : '';
+    setBusy(true);
+    try {
+      let hits = [];
+      for (const n of namesToTry(b.name, stop?.name)) {
+        hits = (await searchPlace(n, stop)).places;
+        const same = hits.filter((p) => sameHotel(b.name, p.name, stop?.name)), hit = same.find((p) => p.isHotel) || same[0];
+        if (hit) { take(hit, true); setRead({ got: [...got, 'address', 'map position'], clash }); return; }
+        if (hits.some((p) => p.isHotel)) break;
+      }
+      setRead({ got, clash }); hits = hits.filter((p) => p.isHotel);
+      if (hits.length) setFound(hits); setErr(hits.length ? 'Is it one of these? If not, type the street address below and tap “Find on map”.' : 'Not found on the map by name. Type the street address below, then tap “Find on map”.');
+    } catch (e) { setRead({ got, clash }); setErr(e.message); } finally { setBusy(false); }
+  };
   const find = async () => {
     if (!name.trim()) return setErr('Type the hotel name first.');
     setBusy(true); setErr(''); setFound(null);
-    try { const r = await searchPlace(name, s || trip.stops[sid]); setFound(r.places); if (!r.places.length) setErr('Not found on the map. Try a shorter name, or its street address.'); } catch (e) { setErr(e.message); }
+    try {
+      const near = s || trip.stops[sid], r = await searchPlace(name, near);
+      if (r.places.length) setFound(r.places);
+      else {
+        // A small guest house is often missing by name, but its street address is there.
+        const at = addr.trim() ? (await searchPlace(addr, near)).places[0] : null;
+        if (at) setLoc({ lat: at.lat, lon: at.lon }); else setErr(addr.trim() ? 'Not found on the map. Try only the street, number and town.' : 'Not found on the map. Type its street address below, then try again.');
+      }
+    } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   return (
     <Dialog title={id ? `Edit ${h.name}` : 'Add hotel'} onClose={onClose}>
-      <Form onCancel={onClose} skip={['website', 'stopId', 'cost', 'cur']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
+      <Form onCancel={onClose} skip={['website', 'stopId', 'cost', 'cur', 'status']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
         onSave={(v) => {
           const website = v.website ? safeUrl(v.website) : undefined;
           if (v.website && !website) throw new Error('Website: that is not a web address.');
-          save(tripId, 'stays', id, { name: v.name, stopId: sid, address: v.address || undefined, website, phone: v.phone || undefined, notes: v.notes || undefined, ...moneyFrom(v), from: +v.from || 0, nights: v.nights === '' ? null : +v.nights, idea: v.idea ? true : undefined, ...(v.idea ? { bookedFrom: undefined, bookedTo: undefined } : {}), parking: v.parking || undefined, parkingNote: v.parkingNote || undefined, ...(v.parking !== (h.parking || '') ? { parkingUrl: undefined, parkingChecked: v.parking ? today() : undefined } : {}), checkInTime: v.checkInTime || undefined, checkOutTime: v.checkOutTime || undefined, lat: loc?.lat, lon: loc?.lon });
+          const d = stayDates({ stopId: sid, from: +v.from || 0, nights: v.nights === '' ? null : +v.nights }, route);
+          if (v.status === 'booked' && (!d || d.over)) throw new Error('These nights do not fit your route, so they cannot be marked as booked. Check the city, first night and nights.');
+          save(tripId, 'stays', id, { name: v.name, stopId: sid, address: v.address || undefined, website, phone: v.phone || undefined, notes: v.notes || undefined, ...moneyFrom(v), from: +v.from || 0, nights: v.nights === '' ? null : +v.nights, bookingUrl: link, idea: v.status === 'idea' ? true : undefined, ...(v.status === 'booked' ? { bookedFrom: d.in, bookedTo: d.out } : v.status !== was || v.status === 'idea' ? { bookedFrom: undefined, bookedTo: undefined } : {}), parking: v.parking || undefined, parkingNote: v.parkingNote || undefined, ...(v.parking !== (h.parking || '') ? { parkingUrl: undefined, parkingChecked: v.parking ? today() : undefined } : {}), checkInTime: v.checkInTime || undefined, checkOutTime: v.checkOutTime || undefined, lat: loc?.lat, lon: loc?.lon });
           onClose();
         }}>
+        <Field label="Paste from Booking.com" hint="In Booking.com, tap Share, then Copy. Paste the whole message here."><input type="text" autocomplete="off" placeholder="Check out … on Booking.com!" onInput={(e) => { if (/booking\.com\/\S/i.test(e.currentTarget.value)) paste(e.currentTarget.value); }} /></Field>
+        {read && <p class="msg info" role="status">Filled in: {read.got.join(', ')}. Check they match your booking. Booking.com does not share prices, parking or check-in times, so add those yourself.</p>}
+        {read?.clash && <p class="msg warn">{read.clash}</p>}
         <Field label="Hotel name"><input name="name" required value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" /></Field>
         <div class="actions tight"><button type="button" class="btn small" onClick={find} disabled={busy}>{busy ? 'Looking…' : loc ? 'Find on map again' : 'Find on map'}</button><span class={loc ? 'ok-t' : 'hint'}>{loc ? 'Map position set' : 'Fills in the address and drive times'}</span></div>
         {err && <p class="msg warn">{err}</p>}
-        {found?.length > 0 && <ul class="results">{found.map((p) => <li key={p.osm}><div class="r-main"><b>{p.name}</b><span class="sub">{p.address}</span></div><button type="button" class="btn small" onClick={() => { setLoc({ lat: p.lat, lon: p.lon }); setName(p.name); setAddr(p.address || addr); setSite(p.website || site); setTel(p.phone || tel); setFound(null); }}>Use this</button></li>)}</ul>}
+        {found?.length > 0 && <ul class="results">{found.map((p) => <li key={p.osm}><div class="r-main"><b>{p.name}</b><span class="sub">{p.address}</span></div><button type="button" class="btn small" onClick={() => { take(p, !!read); setErr(''); }}>Use this</button></li>)}</ul>}
         <div class="grid2">
-          <Field label="City"><select value={sid} onChange={(e) => setSid(e.currentTarget.value)}>{allStops(trip).map((x) => <option key={x.id} value={x.id}>{x.name}{x.removed ? ' (not on route)' : ''}</option>)}</select></Field>
+          <Field label="City"><select value={sid} onChange={(e) => city(e.currentTarget.value)}>{allStops(trip).map((x) => <option key={x.id} value={x.id}>{x.name}{x.removed ? ' (not on route)' : ''}</option>)}</select></Field>
           <Field label="Address"><input name="address" value={addr} onInput={(e) => setAddr(e.currentTarget.value)} /></Field>
-          <Field label="First night"><select name="from" key={'f' + sid}>{Array.from({ length: Math.max(1, s?.nights || 1, (h.from | 0) + 1) }, (_, i) => <option key={i} value={i} selected={i === (h.from | 0)}>{s ? fmtShort(addDays(s.start, i)) : `Night ${i + 1}`}</option>)}</select></Field>
-          <Field label="Nights" hint="Dates follow your route"><select name="nights" key={'n' + sid}><option value="" selected={h.nights == null}>All nights there</option>{Array.from({ length: Math.max(s?.nights || 1, h.nights || 0) }, (_, i) => <option key={i} value={i + 1} selected={h.nights === i + 1}>{i + 1}</option>)}</select></Field>
+          <Field label="First night"><select name="from" key={'f' + sid} value={from} onChange={(e) => setFrom(e.currentTarget.value)}>{Array.from({ length: Math.max(1, s?.nights || 1, +from + 1) }, (_, i) => <option key={i} value={i} selected={i === +from}>{s ? fmtShort(addDays(s.start, i)) : `Night ${i + 1}`}</option>)}</select></Field>
+          <Field label="Nights" hint="Dates follow your route"><select name="nights" key={'n' + sid} value={nights} onChange={(e) => setNightsN(e.currentTarget.value)}><option value="" selected={nights === ''}>All nights there</option>{Array.from({ length: Math.max(s?.nights || 1, +nights) }, (_, i) => <option key={i} value={i + 1} selected={+nights === i + 1}>{i + 1}</option>)}</select></Field>
+          <Field label="Status" class="span"><select name="status"><option value="" selected={!was}>Not marked as booked</option><option value="booked" selected={was === 'booked'}>Booked for these dates</option><option value="idea" selected={was === 'idea'}>Only an idea</option></select></Field>
           <MoneyFields trip={trip} item={h} />
           <Field label="Parking"><select name="parking"><option value="">Unconfirmed</option><option value="yes" selected={h.parking === 'yes'}>Yes</option><option value="no" selected={h.parking === 'no'}>No</option></select></Field>
           <Field label="Parking details"><input name="parkingNote" defaultValue={h.parkingNote} placeholder="Price, height limit" /></Field>
@@ -159,7 +208,6 @@ function StayForm({ trip, tripId, route, id, stopId, onClose }) {
           <Field label="Phone"><input name="phone" type="tel" value={tel} onInput={(e) => setTel(e.currentTarget.value)} /></Field>
           <Field label="Website"><input name="website" inputmode="url" value={site} onInput={(e) => setSite(e.currentTarget.value)} /></Field>
         </div>
-        <label class="check"><input type="checkbox" name="idea" defaultChecked={!!h.idea} /><span>Only an idea, not booked</span></label>
         <Field label="Notes" hint={NOTES_HINT}><textarea name="notes" rows="2" defaultValue={h.notes} /></Field>
       </Form>
     </Dialog>
