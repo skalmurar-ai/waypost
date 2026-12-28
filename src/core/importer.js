@@ -2,6 +2,7 @@ import { blockedReason, findBookingRef, safeUrl } from './safety.js';
 import { isDate } from './dates.js';
 import { COLLECTIONS } from './diff.js';
 import { optionList } from './options.js';
+import { CURRENCIES, isAmount } from './money.js';
 // Cleans a trip file before it is let in: known shapes only, house rules applied.
 export function cleanTrip(raw) {
   if (!raw || typeof raw !== 'object' || !raw.name || !isDate(raw.startDate)) throw new Error('This file is not a trip saved from this app.');
@@ -30,10 +31,14 @@ export function cleanTrip(raw) {
         else if (k === 'url' || k === 'hoursUrl' || k === 'parkingUrl') { const u = x && safeUrl(x); if (u) clean[k] = u; }
         else clean[k] = scrub(x, v.name || id);
       }
+      if ('cost' in clean || 'cur' in clean) { if (!isAmount(clean.cost)) { delete clean.cost; delete clean.cur; } else if (!CURRENCIES.includes(clean.cur)) delete clean.cur; }
+      if (c === 'costs' && (!clean.name || clean.cost === undefined)) continue;
       if (clean.halal?.url) clean.halal.url = safeUrl(clean.halal.url) || undefined;
       t[c][id] = JSON.parse(JSON.stringify(clean));
     }
   }
+  if (CURRENCIES.includes(raw.cur)) t.cur = raw.cur;
+  for (const [k, r] of Object.entries(raw.rates || {})) if (/^[A-Z]{3}_[A-Z]{3}$/.test(k) && k.split('_').every((x) => CURRENCIES.includes(x)) && typeof r === 'number' && r > 0 && r < 1e6) (t.rates ||= {})[k] = r;
   if (raw.people > 0) t.people = Math.min(99, Math.round(+raw.people) || 1);
   for (const [id, o] of Object.entries(raw.options || {}).slice(0, 12)) {
     if (!o?.name) continue;

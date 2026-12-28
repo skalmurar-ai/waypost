@@ -15,6 +15,7 @@ import { Finder, PlaceSheet } from './ui/places.jsx';
 import { MapView } from './ui/mapview.jsx';
 import { PlanView } from './ui/planview.jsx';
 import { FlightsView, StaysView } from './ui/bookings.jsx';
+import { CostsView } from './ui/costs.jsx';
 import { CitySearch, RouteEditor, RouteRibbon } from './ui/route.jsx';
 import { CompareOptions, OptionSwitch } from './ui/options.jsx';
 
@@ -114,7 +115,7 @@ async function fillLegs(tripId) {
   } finally { working = false; }
 }
 
-const TABS = [['flights', 'Flights', 'plane'], ['stays', 'Stays and car', 'bed'], ['map', 'Map', 'map'], ['plan', 'Plan', 'plan']];
+const TABS = [['flights', 'Flights', 'plane'], ['stays', 'Stays and car', 'bed'], ['map', 'Map', 'map'], ['plan', 'Plan', 'plan'], ['costs', 'Costs', 'wallet']];
 function Trip({ s, id, tab }) {
   const trip = s.trips[id];
   const online = useOnline();
@@ -169,6 +170,7 @@ function Trip({ s, id, tab }) {
     <main class="content">
       {tab === 'flights' && <FlightsView trip={trip} tripId={id} a={a} />}
       {tab === 'stays' && <StaysView trip={trip} tripId={id} a={a} />}
+      {tab === 'costs' && <CostsView trip={trip} tripId={id} a={a} />}
       {tab === 'map' && <MapView trip={trip} a={a} openPlace={setSheet} addPlace={setFinder} />}
       {tab === 'plan' && (a.route.stops.length ? <PlanView trip={trip} tripId={id} a={a} openPlace={setSheet} addPlace={setFinder} /> : <div class="page"><div class="empty"><p>Your day plan is built from your route.</p><button class="btn primary" onClick={() => setRouting(true)}>Add your first city</button></div></div>)}
     </main>

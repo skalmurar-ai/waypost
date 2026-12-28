@@ -5,7 +5,9 @@ import { gmapsTo, hasLoc } from '../core/geo.js';
 import { carNight } from '../core/plan.js';
 import { safeUrl } from '../core/safety.js';
 import { searchPlace } from '../services.js';
+import { fmtMoney, isAmount, mainCur } from '../core/money.js';
 import { update } from '../store.js';
+import { MoneyFields, moneyFrom } from './costs.jsx';
 import { Dialog, ExtLink, Field, Form, Icon, NOTES_HINT, stopColor, toast } from './bits.jsx';
 
 const Issues = ({ a, k, id }) => a.issues.filter((i) => i[k] === id).map((i) => <p key={i.id} class={`msg ${i.level}`}>{i.text}</p>);
@@ -73,7 +75,7 @@ export function StaysView({ trip, tripId, a }) {
     const booked = d && h.bookedFrom === d.in && h.bookedTo === d.out;
     return <li key={h.id} class="card" style={{ '--c': stopColor(trip, h.stopId) }}>
       <button class="cardbtn stay" onClick={() => setEd({ id: h.id })} aria-label={`Edit ${h.name}`}>{h.idea && <span class="tagline">Idea, not booked</span>}<b>{h.name}</b>{h.address && <span class="sub">{h.address}</span>}</button>
-      {d && <p class="inout"><span><small>Check in</small>{fmtShort(d.in)}{h.checkInTime && `, ${h.checkInTime}`}</span><span><small>Check out</small>{fmtShort(d.out)}{h.checkOutTime && `, ${h.checkOutTime}`}</span><span><small>Nights</small>{d.nights}</span></p>}
+      {d && <p class="inout"><span><small>Check in</small>{fmtShort(d.in)}{h.checkInTime && `, ${h.checkInTime}`}</span><span><small>Check out</small>{fmtShort(d.out)}{h.checkOutTime && `, ${h.checkOutTime}`}</span><span><small>Nights</small>{d.nights}</span>{isAmount(h.cost) && <span><small>Paid</small>{fmtMoney(h.cost, h.cur || mainCur(trip))}</span>}</p>}
       {(h.parking || h.parkingUrl || (d && needsCar(d.stop))) && <p class="park"><Icon n="car" size={18} /><span><b class={h.parking === 'yes' ? 'ok-t' : h.parking === 'no' ? 'bad-t' : 'warn-t'}>{h.parking === 'yes' ? 'Parking: yes' : h.parking === 'no' ? 'Parking: no' : 'Parking: unconfirmed'}</b>{h.parkingNote && ` ${h.parkingNote}`}{h.parkingUrl && <> <ExtLink href={h.parkingUrl}>{new URL(h.parkingUrl).hostname.replace(/^www\./, '')}</ExtLink></>}{h.parkingChecked && `, checked ${fmtDMY(h.parkingChecked)}`}</span></p>}
       <Issues a={a} k="stayId" id={h.id} />
       {h.notes && <p class="notes">{h.notes}</p>}
@@ -94,7 +96,8 @@ export function StaysView({ trip, tripId, a }) {
         const mine = stays.filter((h) => h.stopId === s.id).sort((x, y) => (x.idea ? 1 : 0) - (y.idea ? 1 : 0) || (x.from | 0) - (y.from | 0));
         return <section key={s.id} class="citygroup" style={{ '--c': stopColor(trip, s.id) }}>
           <h3><i />{s.name}<span class="sub">{fmtRange(s.start, s.end)}</span></h3>
-          {mine.length ? <ul class="cards">{mine.map(Stay)}</ul> : <button class="btn dashed" onClick={() => setEd({ stopId: s.id })}><Icon n="plus" />Add hotel in {s.name}</button>}
+          {mine.length > 0 && <ul class="cards">{mine.map(Stay)}</ul>}
+          {!mine.some((h) => !h.idea) && <button class="btn dashed" onClick={() => setEd({ stopId: s.id })}><Icon n="plus" />Add hotel in {s.name}</button>}
           {!mine.some((h) => !h.idea) && s.nights > 0 && <p class="rooms"><ExtLink href={roomsUrl(s)}>See rooms and prices for {fmtRange(s.start, s.end)}</ExtLink><span class="hint"> on Booking.com{trip.people ? `, ${trip.people} people` : ''}</span></p>}
         </section>;
       })}
@@ -132,11 +135,11 @@ function StayForm({ trip, tripId, route, id, stopId, onClose }) {
   };
   return (
     <Dialog title={id ? `Edit ${h.name}` : 'Add hotel'} onClose={onClose}>
-      <Form onCancel={onClose} skip={['website', 'stopId']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
+      <Form onCancel={onClose} skip={['website', 'stopId', 'cost', 'cur']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
         onSave={(v) => {
           const website = v.website ? safeUrl(v.website) : undefined;
           if (v.website && !website) throw new Error('Website: that is not a web address.');
-          save(tripId, 'stays', id, { name: v.name, stopId: sid, address: v.address || undefined, website, phone: v.phone || undefined, notes: v.notes || undefined, from: +v.from || 0, nights: v.nights === '' ? null : +v.nights, idea: v.idea ? true : undefined, ...(v.idea ? { bookedFrom: undefined, bookedTo: undefined } : {}), parking: v.parking || undefined, parkingNote: v.parkingNote || undefined, ...(v.parking !== (h.parking || '') ? { parkingUrl: undefined, parkingChecked: v.parking ? today() : undefined } : {}), checkInTime: v.checkInTime || undefined, checkOutTime: v.checkOutTime || undefined, lat: loc?.lat, lon: loc?.lon });
+          save(tripId, 'stays', id, { name: v.name, stopId: sid, address: v.address || undefined, website, phone: v.phone || undefined, notes: v.notes || undefined, ...moneyFrom(v), from: +v.from || 0, nights: v.nights === '' ? null : +v.nights, idea: v.idea ? true : undefined, ...(v.idea ? { bookedFrom: undefined, bookedTo: undefined } : {}), parking: v.parking || undefined, parkingNote: v.parkingNote || undefined, ...(v.parking !== (h.parking || '') ? { parkingUrl: undefined, parkingChecked: v.parking ? today() : undefined } : {}), checkInTime: v.checkInTime || undefined, checkOutTime: v.checkOutTime || undefined, lat: loc?.lat, lon: loc?.lon });
           onClose();
         }}>
         <Field label="Hotel name"><input name="name" required value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="off" /></Field>
@@ -148,6 +151,7 @@ function StayForm({ trip, tripId, route, id, stopId, onClose }) {
           <Field label="Address"><input name="address" value={addr} onInput={(e) => setAddr(e.currentTarget.value)} /></Field>
           <Field label="First night"><select name="from" key={'f' + sid}>{Array.from({ length: Math.max(1, s?.nights || 1, (h.from | 0) + 1) }, (_, i) => <option key={i} value={i} selected={i === (h.from | 0)}>{s ? fmtShort(addDays(s.start, i)) : `Night ${i + 1}`}</option>)}</select></Field>
           <Field label="Nights" hint="Dates follow your route"><select name="nights" key={'n' + sid}><option value="" selected={h.nights == null}>All nights there</option>{Array.from({ length: Math.max(s?.nights || 1, h.nights || 0) }, (_, i) => <option key={i} value={i + 1} selected={h.nights === i + 1}>{i + 1}</option>)}</select></Field>
+          <MoneyFields trip={trip} item={h} />
           <Field label="Parking"><select name="parking"><option value="">Unconfirmed</option><option value="yes" selected={h.parking === 'yes'}>Yes</option><option value="no" selected={h.parking === 'no'}>No</option></select></Field>
           <Field label="Parking details"><input name="parkingNote" defaultValue={h.parkingNote} placeholder="Price, height limit" /></Field>
           <Field label="Check-in from"><input name="checkInTime" type="time" defaultValue={h.checkInTime} /></Field>

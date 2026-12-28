@@ -1,0 +1,89 @@
+import { useState } from 'preact/hooks';
+import { list, stayDates, uid } from '../core/route.js';
+import { fmtRange, fmtShort, today } from '../core/dates.js';
+import { CURRENCIES, convert, fmtMoney, isAmount, KINDS, mainCur, parseAmount, ratePair, spending, sumText } from '../core/money.js';
+import { update } from '../store.js';
+import { Dialog, Field, Form, Icon, toast } from './bits.jsx';
+
+/** Amount and currency, for any form. Read them back with moneyFrom. */
+export const MoneyFields = ({ trip, item = {}, label = 'Amount paid', required }) => <>
+  <Field label={label}><input name="cost" inputmode="decimal" autocomplete="off" placeholder="0.00" required={required} defaultValue={isAmount(item.cost) ? String(item.cost) : ''} /></Field>
+  <Field label="Currency"><select name="cur">{CURRENCIES.map((c) => <option key={c} value={c} selected={c === (item.cur || mainCur(trip))}>{c}</option>)}</select></Field>
+</>;
+export const moneyFrom = (v) => { const cost = parseAmount(v.cost); return cost === null ? { cost: undefined, cur: undefined } : { cost, cur: v.cur }; };
+
+export function CostsView({ trip, tripId, a }) {
+  const [ed, setEd] = useState(null);
+  const s = spending(trip);
+  const by = (g) => s.rows.filter((r) => r.group === g);
+  const close = () => setEd(null);
+  const Row = (r, sub) => <li key={r.id}><button class="costrow" onClick={() => setEd(r)} aria-label={`${r.cost === null ? 'Add price for' : 'Edit price of'} ${r.name}`}>
+    <span class="r-main"><b>{r.name}</b>{sub && <span class="sub">{sub}</span>}</span>
+    {r.cost === null ? <span class="addprice">Add price</span> : <span class="amt">{fmtMoney(r.cost, r.cur)}{r.cur !== s.cur && convert(trip, r.cost, r.cur, s.cur) !== null && <small>{fmtMoney(convert(trip, r.cost, r.cur, s.cur), s.cur)}</small>}</span>}
+  </button></li>;
+  const staySub = (h) => { const d = stayDates(h, a.route); return [trip.stops[h.stopId]?.name, d && fmtRange(d.in, d.out)].filter(Boolean).join(', '); };
+  const extras = by('costs').sort((x, y) => (y.item.date || '').localeCompare(x.item.date || '') || (y.item.added || 0) - (x.item.added || 0));
+  const hotels = by('stays').sort((x, y) => (stayDates(x.item, a.route)?.in || '9').localeCompare(stayDates(y.item, a.route)?.in || '9'));
+  const missing = hotels.filter((r) => r.cost === null).length;
+  const complete = !Object.keys(s.apart).length;
+  const setRate = (key) => (e) => {
+    const text = e.currentTarget.value.trim(), n = Number(text.replace(',', '.'));
+    if (text && !(n > 0 && n < 1e6)) { toast('Type the rate as a number, like 4.30.'); return; }
+    update(tripId, (t) => { t.rates ||= {}; if (text) t.rates[key] = n; else delete t.rates[key]; });
+  };
+  return (
+    <div class="page">
+      <header class="page-head"><h2>Costs</h2><button class="btn primary" onClick={() => setEd({ group: 'costs', id: null, item: {} })}><Icon n="plus" />Add spending</button></header>
+      <section class="card total">
+        <p class="lbl">Total spent</p>
+        <p class="big">{sumText(s, s.cur)}</p>
+        {trip.people > 1 && complete && s.total > 0 && <p class="sub">{fmtMoney(s.total / trip.people, s.cur)} each, split between {trip.people}</p>}
+        {!complete && <p class="msg warn">Add the exchange rate below to get one total.</p>}
+        {s.groups.length > 0 && <dl class="split">{s.groups.map((g) => <div key={g.k}><dt>{g.label}</dt><dd>{sumText(g, s.cur)}</dd></div>)}</dl>}
+      </section>
+      <section><h3>Hotels</h3>
+        {hotels.length ? <ul class="card costlist">{hotels.map((r) => Row(r, staySub(r.item)))}</ul> : <p class="hint">Hotels you have booked appear here. Add them in “Stays and car”.</p>}
+        {missing > 0 && <p class="hint">{missing} {missing === 1 ? 'hotel has' : 'hotels have'} no price yet, so the total is not complete.</p>}
+      </section>
+      {(by('flights').length > 0 || by('cars').length > 0) && <section><h3>Flights and car</h3>
+        <ul class="card costlist">{by('flights').sort((x, y) => (x.item.depDate || '').localeCompare(y.item.depDate || '')).map((r) => Row(r, [[r.item.from, r.item.to].filter(Boolean).join(' to '), fmtShort(r.item.depDate)].filter(Boolean).join(', ')))}{by('cars').map((r) => Row(r, r.item.model || 'Car'))}</ul>
+        {by('flights').length > 1 && <p class="hint">If you paid one price for several flights, put it on one of them.</p>}
+      </section>}
+      <section><h3>Other spending</h3>
+        {extras.length ? <ul class="card costlist">{extras.map((r) => Row(r, [KINDS[r.item.kind] || KINDS.other, r.item.date && fmtShort(r.item.date)].filter(Boolean).join(', ')))}</ul> : <p class="hint">Food, tickets, fuel and anything else. Tap “Add spending”.</p>}
+      </section>
+      <section><h3>Currency</h3>
+        <div class="grid2">
+          <Field label="Show the total in"><select onChange={(e) => { const c = e.currentTarget.value; update(tripId, (t) => { const old = mainCur(t); for (const k of ['stays', 'flights', 'cars', 'costs']) for (const x of list(t[k])) if (isAmount(x.cost) && !x.cur) t[k][x.id].cur = old; t.cur = c; }); }}>{CURRENCIES.map((c) => <option key={c} value={c} selected={c === s.cur}>{c}</option>)}</select></Field>
+          {s.others.map((c) => { const { base, quote, key } = ratePair(c, s.cur); return <Field key={key} label={`1 ${base} in ${quote}`} hint="Use the rate from your bank or card"><input key={trip.rates?.[key] || 'none'} inputmode="decimal" autocomplete="off" placeholder="0.00" defaultValue={trip.rates?.[key] ?? ''} onChange={setRate(key)} /></Field>; })}
+        </div>
+      </section>
+      {ed && <CostForm trip={trip} tripId={tripId} row={ed} route={a.route} onClose={close} />}
+    </div>
+  );
+}
+function CostForm({ trip, tripId, row, route, onClose }) {
+  const { item, group, id } = row, own = group === 'costs';
+  const now = today(), date = item.date ?? (id ? '' : now >= route.start && now <= route.end ? now : '');
+  return <Dialog title={own ? (id ? 'Edit spending' : 'Add spending') : row.name} onClose={onClose}>
+    <Form onCancel={onClose} skip={['cost', 'cur', 'kind']} danger={own && id && <button type="button" class="btn danger" onClick={() => { const u = update(tripId, (t) => { delete t.costs[id]; }); onClose(); toast(`${row.name} removed`, u); }}>Remove</button>}
+      onSave={(v) => {
+        const money = moneyFrom(v);
+        if (own && money.cost === undefined) throw new Error('Type the amount.');
+        update(tripId, (t) => {
+          if (!own) { if (t[group]?.[id]) Object.assign(t[group][id], money); return; }
+          t.costs ||= {}; const k = id || uid();
+          t.costs[k] = { added: Date.now(), ...t.costs[k], ...money, name: v.name, kind: v.kind, date: v.date || undefined };
+        });
+        onClose();
+      }}>
+      {own && <Field label="What was it for?"><input name="name" required maxlength="80" autocomplete="off" defaultValue={item.name} placeholder="Lunch, ski passes, fuel" /></Field>}
+      <div class="grid2">
+        <MoneyFields trip={trip} item={item} required={own} />
+        {own && <><Field label="Type"><select name="kind">{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k} selected={k === (item.kind || 'food')}>{l}</option>)}</select></Field>
+          <Field label="Date"><input name="date" type="date" defaultValue={date} /></Field></>}
+      </div>
+      {!own && <p class="hint">Clear the amount to remove the price.</p>}
+    </Form>
+  </Dialog>;
+}

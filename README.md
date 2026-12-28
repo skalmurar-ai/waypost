@@ -57,6 +57,12 @@ Sign in once on each device while online.
 - **Lock** a city in **Edit route** to stop any change that would move its dates. Flights can be locked too.
 - **Hotel ideas** stay marked “Idea, not booked” until you say you booked one. Parking shows as yes, no or unconfirmed, with its source.
 
+## Costs
+
+- Put what you paid on each hotel, flight and car, and add other spending such as food and tickets. The **Costs** page adds it all up.
+- Hotels that are only ideas never count.
+- Amounts can be in different currencies. You type the exchange rate; the app never guesses one, and shows the amounts apart until it has it.
+
 ## How it checks things
 
 - **Places** come from OpenStreetMap listings, each with a link. You can also type one in.
@@ -75,4 +81,4 @@ Sign in once on each device while online.
 
 `npm ci`, then `npm test` (logic), `npm run build` (output in `dist`), `npm run serve` (local copy).
 
-The two-device test needs the Firebase emulators and Playwright: run `firebase emulators:start --project demo-waypost`, then `EMULATOR=1 OUT=dist-emu npm run build` then `npm run e2e` and `npm run e2e:options`.
+The two-device test needs the Firebase emulators and Playwright: run `firebase emulators:start --project demo-waypost`, then `EMULATOR=1 OUT=dist-emu npm run build` then `npm run e2e`, `npm run e2e:options` and `npm run e2e:costs`.
