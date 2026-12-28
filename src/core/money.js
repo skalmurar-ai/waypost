@@ -7,6 +7,8 @@ export const KINDS = { food: 'Food', activity: 'Activities and tickets', transpo
 const MAX = 1e8;
 export const isAmount = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX;
 export const mainCur = (trip) => (CURRENCIES.includes(trip.cur) ? trip.cur : 'EUR');
+/** A second currency shown under every amount: the trip's own choice, or the owner's home currency from config.js. '' turns it off. */
+export const alsoCur = (trip, home = globalThis.WAYPOST_CONFIG?.home) => { const c = trip.also ?? home; return CURRENCIES.includes(c) && c !== mainCur(trip) ? c : null; };
 const curOf = (trip, x) => (CURRENCIES.includes(x.cur) ? x.cur : mainCur(trip));
 
 /** Reads 1,234.50 and 1.234,50 and 412,5. Returns null when empty; throws when it is not an amount. */
@@ -61,6 +63,11 @@ export function spending(trip) {
   const left = add(rows, 'left'), paid = add(rows), both = { ...paid.apart };
   for (const [c, n] of Object.entries(left.apart)) both[c] = (both[c] || 0) + n;
   return { cur, rows, left, owing: rows.some((r) => r.left > 0), full: { total: paid.total + left.total, apart: both }, groups: groups.filter((g) => g.some), ...add(rows), others: [...new Set(rows.filter((r) => (r.cost || r.left) && r.cur !== cur).map((r) => r.cur))] };
+}
+/** The same sum in the second currency, or null when a rate is missing. Never a guess. */
+export function inAlso(trip, { total, apart }) {
+  const to = alsoCur(trip), n = to && !Object.keys(apart).length ? convert(trip, total, mainCur(trip), to) : null;
+  return n === null ? null : fmtMoney(n, to);
 }
 /** “€812 + AED 300” when some amounts could not be converted. */
 export const sumText = ({ total, apart }, cur) => {

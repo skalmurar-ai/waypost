@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { convert, fmtMoney, owed, parseAmount, spending, sumText } from '../src/core/money.js';
+import { alsoCur, convert, fmtMoney, inAlso, owed, parseAmount, spending, sumText } from '../src/core/money.js';
 import { cleanTrip } from '../src/core/importer.js'; import { applyDiff, diffTrip } from '../src/core/diff.js';
 const T = (o) => ({ name: 'T', startDate: '2027-01-03', stops: {}, ...o });
 test('amounts are read however they are typed', () => {
@@ -33,4 +33,13 @@ test('part payments: the total counts what is paid, the rest is shown as owed', 
   t.rates = { EUR_AED: 4 }; s = spending(t); assert.equal(Math.round(s.full.total * 100), 57530); assert.deepEqual(s.full.apart, {});
   assert.equal(spending(T({ stays: { c: { name: 'C', cost: 20 } } })).owing, false);
   const { trip } = cleanTrip(T({ stays: { a: { name: 'A', cost: 10, full: 30 }, b: { name: 'B', cost: 10, full: 5 }, c: { name: 'C', full: 5 } } })); assert.equal(trip.stays.a.full, 30); assert.ok(!('full' in trip.stays.b) && !('full' in trip.stays.c));
+});
+
+test('a second currency is shown only with a typed rate, and can be turned off', () => {
+  const t = T({ also: 'AED', stays: { a: { name: 'A', cost: 100, full: 150, cur: 'EUR' } }, costs: { c: { name: 'C', cost: 40, cur: 'AED' } } });
+  assert.equal(inAlso(t, spending(t)), null); t.rates = { EUR_AED: 4 }; const plain = (x) => x.replace(/\u00a0/g, ' ');
+  assert.equal(plain(inAlso(t, spending(t))), 'AED 440'); assert.equal(plain(inAlso(t, spending(t).left)), 'AED 200');
+  assert.equal(alsoCur({ cur: 'EUR' }, 'AED'), 'AED'); assert.equal(alsoCur({ cur: 'AED' }, 'AED'), null); assert.equal(alsoCur({ cur: 'EUR', also: '' }, 'AED'), null); assert.equal(alsoCur({ cur: 'EUR' }, undefined), null);
+  t.costs.u = { name: 'U', cost: 5, cur: 'USD' }; assert.equal(inAlso(t, spending(t)), null);
+  assert.equal(cleanTrip(t).trip.also, 'AED');
 });

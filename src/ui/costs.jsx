@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { list, stayDates, uid } from '../core/route.js';
 import { fmtRange, fmtShort, today } from '../core/dates.js';
-import { CURRENCIES, convert, fmtMoney, isAmount, KINDS, mainCur, owed, parseAmount, ratePair, spending, sumText } from '../core/money.js';
+import { alsoCur, CURRENCIES, convert, fmtMoney, inAlso, isAmount, KINDS, mainCur, owed, parseAmount, ratePair, spending, sumText } from '../core/money.js';
 import { update } from '../store.js';
 import { COPY } from '../core/moneycopy.js';
 import { MoneyCopy } from './moneycopy.jsx';
@@ -41,12 +41,13 @@ export function moneyFrom(v) {
 
 export function CostsView({ trip, tripId, a }) {
   const [ed, setEd] = useState(null);
-  const s = spending(trip);
+  const s = spending(trip), also = alsoCur(trip), pair = also && ratePair(also, s.cur), needRate = also && !(trip.rates?.[pair.key] > 0);
+  const Also = ({ sum }) => { const t = inAlso(trip, sum); return t && <small class="also">{t}</small>; };
   const by = (g) => s.rows.filter((r) => r.group === g);
   const close = () => setEd(null);
   const Row = (r, sub) => <li key={r.id}><button class="costrow" onClick={() => setEd(r)} aria-label={`${r.cost === null ? 'Add price for' : 'Edit price of'} ${r.name}`}>
     <span class="r-main"><b>{r.name}</b>{sub && <span class="sub">{sub}</span>}</span>
-    {r.cost === null ? <span class="addprice">Add price</span> : <span class="amt">{fmtMoney(r.cost, r.cur)}{r.left > 0 && <small class="owe">{fmtMoney(r.left, r.cur)} left of {fmtMoney(r.item.full, r.cur)}</small>}{r.cost > 0 && r.cur !== s.cur && convert(trip, r.cost, r.cur, s.cur) !== null && <small>{fmtMoney(convert(trip, r.cost, r.cur, s.cur), s.cur)}</small>}</span>}
+    {r.cost === null ? <span class="addprice">Add price</span> : <span class="amt">{fmtMoney(r.cost, r.cur)}{r.cost > 0 && [s.cur, also].filter((c) => c && c !== r.cur).map((c) => [c, convert(trip, r.cost, r.cur, c)]).filter(([, n]) => n !== null).map(([c, n]) => <small key={c}>{fmtMoney(n, c)}</small>)}{r.left > 0 && <small class="owe">{fmtMoney(r.left, r.cur)} left of {fmtMoney(r.item.full, r.cur)}</small>}</span>}
   </button></li>;
   const staySub = (h) => { const d = stayDates(h, a.route); return [trip.stops[h.stopId]?.name, d && fmtRange(d.in, d.out)].filter(Boolean).join(', '); };
   const extras = by('costs').sort((x, y) => (y.item.date || '').localeCompare(x.item.date || '') || (y.item.added || 0) - (x.item.added || 0));
@@ -58,15 +59,18 @@ export function CostsView({ trip, tripId, a }) {
     if (text && !(n > 0 && n < 1e6)) { toast('Type the rate as a number, like 4.30.'); return; }
     update(tripId, (t) => { t.rates ||= {}; if (text) t.rates[key] = n; else delete t.rates[key]; });
   };
+  const rateField = (c) => { const { base, quote, key } = ratePair(c, s.cur); return <Field key={key} label={`1 ${base} in ${quote}`} hint={c === also && needRate ? `Type your bank's rate once to see ${also} too` : 'Use the rate from your bank or card'}><input key={trip.rates?.[key] || 'none'} inputmode="decimal" autocomplete="off" placeholder="0.00" defaultValue={trip.rates?.[key] ?? ''} onChange={setRate(key)} /></Field>; };
   return (
     <div class="page">
       <header class="page-head"><h2>Costs</h2><button class="btn primary" onClick={() => setEd({ group: 'costs', id: null, item: {} })}><Icon n="plus" />Add spending</button></header>
       <section class="card total">
         <p class="lbl">You have spent</p>
         <p class="big">{sumText(s, s.cur)}</p>
+        {inAlso(trip, s) && <p class="bigalso">{inAlso(trip, s)}</p>}
+        {needRate && <div class="needrate">{rateField(also)}</div>}
         {!complete && <p class="msg warn">Add the exchange rate below to get one total.</p>}
-        {s.owing && <dl class="split owing"><div><dt>Still to pay</dt><dd class="owe">{sumText(s.left, s.cur)}</dd></div><div><dt>Full cost when all is paid</dt><dd>{sumText(s.full, s.cur)}</dd></div></dl>}
-        {s.groups.length > 0 && <dl class="split" aria-label="Paid so far, by type">{s.groups.map((g) => <div key={g.k}><dt>{g.label}</dt><dd>{sumText(g, s.cur)}</dd></div>)}</dl>}
+        {s.owing && <dl class="split owing"><div><dt>Still to pay</dt><dd class="owe">{sumText(s.left, s.cur)}<Also sum={s.left} /></dd></div><div><dt>Full cost when all is paid</dt><dd>{sumText(s.full, s.cur)}<Also sum={s.full} /></dd></div></dl>}
+        {s.groups.length > 0 && <dl class="split" aria-label="Paid so far, by type">{s.groups.map((g) => <div key={g.k}><dt>{g.label}</dt><dd>{sumText(g, s.cur)}<Also sum={g} /></dd></div>)}</dl>}
       </section>
       <MoneyCopy trip={trip} tripId={tripId} route={a.route} />
       <section><h3>Hotels</h3>
@@ -83,7 +87,8 @@ export function CostsView({ trip, tripId, a }) {
       <section><h3>Currency</h3>
         <div class="grid2">
           <Field label="Show the total in"><select onChange={(e) => { const c = e.currentTarget.value; update(tripId, (t) => { const old = mainCur(t); for (const k of ['stays', 'flights', 'cars', 'costs']) for (const x of list(t[k])) if ((isAmount(x.cost) || isAmount(x.full)) && !x.cur) t[k][x.id].cur = old; t.cur = c; }); }}>{CURRENCIES.map((c) => <option key={c} value={c} selected={c === s.cur}>{c}</option>)}</select></Field>
-          {s.others.map((c) => { const { base, quote, key } = ratePair(c, s.cur); return <Field key={key} label={`1 ${base} in ${quote}`} hint="Use the rate from your bank or card"><input key={trip.rates?.[key] || 'none'} inputmode="decimal" autocomplete="off" placeholder="0.00" defaultValue={trip.rates?.[key] ?? ''} onChange={setRate(key)} /></Field>; })}
+          <Field label="Also show in"><select onChange={(e) => { const c = e.currentTarget.value; update(tripId, (t) => { t.also = c; }); }}>{['', ...CURRENCIES.filter((c) => c !== s.cur)].map((c) => <option key={c} value={c} selected={c === (also || '')}>{c || 'Nothing else'}</option>)}</select></Field>
+          {[...new Set([...s.others, also].filter(Boolean))].filter((c) => !(needRate && c === also)).map(rateField)}
         </div>
       </section>
       {ed && <CostForm trip={trip} tripId={tripId} row={ed} route={a.route} onClose={close} />}

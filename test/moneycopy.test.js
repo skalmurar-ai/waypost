@@ -62,3 +62,7 @@ test('a saved trip file keeps the link, and a booking number in a note is left o
   const t = T(); go(t, [eur('a', 10, { note: 'booking reference ABC123' })]); assert.equal(t.costs.mt_a.name, 'Food');
   const { trip } = cleanTrip(JSON.parse(JSON.stringify({ ...t, money: { ...t.money, keep: { a: 'add', b: '<script>' } } }))); assert.deepEqual(trip.money, { src: 's1', got: t.money.got, keep: { a: 'add' } }); assert.equal(trip.costs.mt_a.cost, 10);
 });
+
+test('the rate typed in Money Tracker is reused when AED is shown as the second currency', () => {
+  const t = T({ also: 'AED' }), tx = [eur('a', 10)]; go(t, tx); assert.equal(t.rates.EUR_AED, 3.95); assert.ok(nothingToDo(planCopy(t, SRC, tx.map(readEntry)), t)); t.rates.EUR_AED = 4; go(t, tx); assert.equal(t.rates.EUR_AED, 4);
+});

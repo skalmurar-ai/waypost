@@ -1,6 +1,8 @@
 // Paste your Firebase web app settings here to turn on private sign-in and sync.
 // These values identify the project; they are not passwords. Leave as null to use the app on one device only.
 window.WAYPOST_CONFIG = {
+  // Costs also shows amounts in this currency. Each trip can change it.
+  home: 'AED',
   firebase: {
     apiKey: 'AIzaSyDJMaPIHOVjjHN4edm06VIvBy0VOGh5Iko',
     authDomain: 'waypost-f1c49.firebaseapp.com',

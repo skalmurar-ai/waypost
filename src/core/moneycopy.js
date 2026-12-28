@@ -2,7 +2,7 @@
 // A copied entry always gets the same id here, so copying again, or from two devices at once, can never make a second one.
 // Anything that is already in the trip under another name (typed by hand, or a hotel, flight or car price) is held back and shown.
 import { list } from './route.js';
-import { convert, isAmount, mainCur, owed, ratePair } from './money.js';
+import { alsoCur, convert, isAmount, mainCur, owed, ratePair } from './money.js';
 import { isDate } from './dates.js';
 import { findBookingRef } from './safety.js';
 
@@ -105,7 +105,13 @@ export function planCopy(trip, src, entries) {
   const ids = new Set(entries.map((e) => e.id)), gone = entries.length ? Object.keys(got).filter((id) => !ids.has(id)) : [];
   return { src, add, change, drop: [...drop, ...gone.filter((id) => trip.costs?.[COPY + id])], forget: gone, held, remember };
 }
-export const nothingToDo = (p, trip) => !p.add.length && !p.change.length && !p.drop.length && !p.forget.length && !Object.keys(p.remember).length && trip.money?.src === p.src.id;
+// The person already typed their own bank's rate over there, so it does not have to be typed again.
+function rateFrom(src, t) {
+  if (!src.currency || src.currency === 'AED' || !(src.rate > 0) || ![mainCur(t), alsoCur(t), ...list(t.costs).map((c) => c.cur)].includes('AED')) return null;
+  const { base, key } = ratePair(src.currency, 'AED');
+  return base === src.currency && !(t.rates?.[key] > 0) ? { key, rate: src.rate / 10000 } : null;
+}
+export const nothingToDo = (p, trip) => !rateFrom(p.src, trip) && !p.add.length && !p.change.length && !p.drop.length && !p.forget.length && !Object.keys(p.remember).length && trip.money?.src === p.src.id;
 
 /** Records the person's own choice for one entry. Forgetting that it was copied before lets “add” bring it back once. */
 export function choose(t, id, value) {
@@ -124,10 +130,6 @@ export function applyCopy(t, p) {
   for (const id of p.drop) { delete t.costs[COPY + id]; delete got[id]; }
   for (const id of p.forget) { delete got[id]; delete keep[id]; }
   Object.assign(keep, p.remember);
-  // The person already typed their own bank's rate over there, so it does not have to be typed again.
-  const main = mainCur(t), { src } = p;
-  if (src.currency && src.currency !== 'AED' && src.rate > 0 && [main, ...list(t.costs).map((c) => c.cur)].includes('AED')) {
-    const { base, key } = ratePair(src.currency, 'AED');
-    if (base === src.currency && !(t.rates?.[key] > 0)) (t.rates ||= {})[key] = src.rate / 10000;
-  }
+  const r = rateFrom(p.src, t);
+  if (r) (t.rates ||= {})[r.key] = r.rate;
 }

@@ -71,6 +71,7 @@ Hotels that are not booked have a **Remove** button, and a city with several ide
 
 - Put what you paid on each hotel, flight and car, and add other spending such as food and tickets. The **Costs** page adds it all up. It tracks one person's spending and never divides it by the number of people.
 - **Paid partially** takes the full amount and what you have paid so far, and works out what is left. The total counts only what is paid, with what is still to pay shown under it.
+- **Also show in** puts a second currency under every amount, using the rate you typed. `home` in `public/config.js` sets the usual one.
 - Hotels that are only ideas never count.
 - Amounts can be in different currencies. You type the exchange rate; the app never guesses one, and shows the amounts apart until it has it.
 
