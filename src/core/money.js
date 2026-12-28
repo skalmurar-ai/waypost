@@ -1,4 +1,5 @@
-// What the trip has cost so far. Prices sit on the hotel, flight or car they belong to; everything else is in trip.costs.
+// What has been paid so far: `cost` is money already spent. `full` is only there when more is still owed.
+// Prices sit on the hotel, flight or car they belong to; everything else is in trip.costs.
 import { list } from './route.js';
 // Usually strongest first, so a rate always reads the natural way round: 1 EUR = 4.30 AED.
 export const CURRENCIES = ['GBP', 'CHF', 'EUR', 'USD', 'SGD', 'AED', 'QAR', 'SAR', 'THB', 'TRY', 'INR', 'JPY'];
@@ -34,28 +35,32 @@ export function convert(trip, n, from, to) {
   const { base, key } = ratePair(from, to), r = trip.rates?.[key];
   return r > 0 ? (from === base ? n * r : n / r) : null;
 }
+/** What is still owed on one thing, in its own currency. */
+export const owed = (x) => (isAmount(x.full) && x.full > (isAmount(x.cost) ? x.cost : 0) ? Math.round((x.full - (isAmount(x.cost) ? x.cost : 0)) * 100) / 100 : 0);
 /** Adds everything up. Hotels that are only ideas never count. Amounts without an exchange rate are kept apart, never guessed. */
 export function spending(trip) {
   const cur = mainCur(trip);
-  const row = (group, x, name) => ({ id: x.id, group, name, item: x, cost: isAmount(x.cost) ? x.cost : null, cur: curOf(trip, x) });
+  const row = (group, x, name) => ({ id: x.id, group, name, item: x, cost: isAmount(x.cost) ? x.cost : owed(x) ? 0 : null, left: owed(x), cur: curOf(trip, x) });
   const rows = [
     ...list(trip.stays).filter((h) => !h.idea).map((h) => row('stays', h, h.name)),
     ...list(trip.flights).map((f) => row('flights', f, f.no)),
     ...list(trip.cars).map((c) => row('cars', c, c.company)),
     ...list(trip.costs).map((c) => row('costs', c, c.name)),
   ];
-  const add = (some) => {
+  const add = (some, field = 'cost') => {
     let total = 0; const apart = {};
     for (const r of some) {
-      if (r.cost === null) continue;
-      const v = convert(trip, r.cost, r.cur, cur);
-      if (v === null) apart[r.cur] = (apart[r.cur] || 0) + r.cost; else total += v;
+      if (!r[field]) continue;
+      const v = convert(trip, r[field], r.cur, cur);
+      if (v === null) apart[r.cur] = (apart[r.cur] || 0) + r[field]; else total += v;
     }
     return { total, apart, some: some.some((r) => r.cost !== null) };
   };
   const groups = [['stays', 'Hotels'], ['flights', 'Flights'], ['cars', 'Car']].map(([k, label]) => ({ k, label, ...add(rows.filter((r) => r.group === k)) }));
   for (const [k, label] of Object.entries(KINDS)) groups.push({ k, label, ...add(rows.filter((r) => r.group === 'costs' && (KINDS[r.item.kind] ? r.item.kind : 'other') === k)) });
-  return { cur, rows, groups: groups.filter((g) => g.some), ...add(rows), others: [...new Set(rows.filter((r) => r.cost !== null && r.cur !== cur).map((r) => r.cur))] };
+  const left = add(rows, 'left'), paid = add(rows), both = { ...paid.apart };
+  for (const [c, n] of Object.entries(left.apart)) both[c] = (both[c] || 0) + n;
+  return { cur, rows, left, owing: rows.some((r) => r.left > 0), full: { total: paid.total + left.total, apart: both }, groups: groups.filter((g) => g.some), ...add(rows), others: [...new Set(rows.filter((r) => (r.cost || r.left) && r.cur !== cur).map((r) => r.cur))] };
 }
 /** “€812 + AED 300” when some amounts could not be converted. */
 export const sumText = ({ total, apart }, cur) => {

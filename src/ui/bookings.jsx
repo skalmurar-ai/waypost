@@ -6,7 +6,7 @@ import { carNight } from '../core/plan.js';
 import { safeUrl } from '../core/safety.js';
 import { searchPlace } from '../services.js';
 import { fitStay, namesToTry, readBooking, sameHotel } from '../core/bookinglink.js';
-import { fmtMoney, isAmount, mainCur } from '../core/money.js';
+import { fmtMoney, isAmount, mainCur, owed } from '../core/money.js';
 import { update } from '../store.js';
 import { MoneyFields, moneyFrom } from './costs.jsx';
 import { Dialog, ExtLink, Field, Form, Icon, NOTES_HINT, stopColor, toast } from './bits.jsx';
@@ -76,7 +76,7 @@ export function StaysView({ trip, tripId, a }) {
     const booked = d && h.bookedFrom === d.in && h.bookedTo === d.out;
     return <li key={h.id} class="card" style={{ '--c': stopColor(trip, h.stopId) }}>
       <button class="cardbtn stay" onClick={() => setEd({ id: h.id })} aria-label={`Edit ${h.name}`}>{h.idea && <span class="tagline">Idea, not booked</span>}<b>{h.name}</b>{h.address && <span class="sub">{h.address}</span>}</button>
-      {d && <p class="inout"><span><small>Check in</small>{fmtShort(d.in)}{h.checkInTime && `, ${h.checkInTime}`}</span><span><small>Check out</small>{fmtShort(d.out)}{h.checkOutTime && `, ${h.checkOutTime}`}</span><span><small>Nights</small>{d.nights}</span>{isAmount(h.cost) && <span><small>Paid</small>{fmtMoney(h.cost, h.cur || mainCur(trip))}</span>}</p>}
+      {d && <p class="inout"><span><small>Check in</small>{fmtShort(d.in)}{h.checkInTime && `, ${h.checkInTime}`}</span><span><small>Check out</small>{fmtShort(d.out)}{h.checkOutTime && `, ${h.checkOutTime}`}</span><span><small>Nights</small>{d.nights}</span>{isAmount(h.cost) && <span><small>Paid</small>{fmtMoney(h.cost, h.cur || mainCur(trip))}</span>}{owed(h) > 0 && <span><small>Left to pay</small><b class="owe">{fmtMoney(owed(h), h.cur || mainCur(trip))}</b></span>}</p>}
       {(h.parking || h.parkingUrl || (d && needsCar(d.stop))) && <p class="park"><Icon n="car" size={18} /><span><b class={h.parking === 'yes' ? 'ok-t' : h.parking === 'no' ? 'bad-t' : 'warn-t'}>{h.parking === 'yes' ? 'Parking: yes' : h.parking === 'no' ? 'Parking: no' : 'Parking: unconfirmed'}</b>{h.parkingNote && ` ${h.parkingNote}`}{h.parkingUrl && <> <ExtLink href={h.parkingUrl}>{new URL(h.parkingUrl).hostname.replace(/^www\./, '')}</ExtLink></>}{h.parkingChecked && `, checked ${fmtDMY(h.parkingChecked)}`}</span></p>}
       <Issues a={a} k="stayId" id={h.id} />
       {h.notes && <p class="notes">{h.notes}</p>}
@@ -181,7 +181,7 @@ function StayForm({ trip, tripId, route, id, stopId, onClose }) {
   };
   return (
     <Dialog title={id ? `Edit ${h.name}` : 'Add hotel'} onClose={onClose}>
-      <Form onCancel={onClose} skip={['website', 'stopId', 'cost', 'cur', 'status']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
+      <Form onCancel={onClose} skip={['website', 'stopId', 'cost', 'full', 'pay', 'cur', 'status']} danger={id && <button type="button" class="btn danger" onClick={remover(tripId, 'stays', id, h.name, onClose)}>Remove</button>}
         onSave={(v) => {
           const website = v.website ? safeUrl(v.website) : undefined;
           if (v.website && !website) throw new Error('Website: that is not a web address.');

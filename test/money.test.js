@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { convert, fmtMoney, parseAmount, spending, sumText } from '../src/core/money.js';
+import { convert, fmtMoney, owed, parseAmount, spending, sumText } from '../src/core/money.js';
 import { cleanTrip } from '../src/core/importer.js'; import { applyDiff, diffTrip } from '../src/core/diff.js';
 const T = (o) => ({ name: 'T', startDate: '2027-01-03', stops: {}, ...o });
 test('amounts are read however they are typed', () => {
@@ -25,4 +25,12 @@ test('two devices pricing different things do not overwrite each other', () => {
   const a = T({ stays: { a: { name: 'A' }, b: { name: 'B' } } }), x = structuredClone(a), y = structuredClone(a);
   x.stays.a.cost = 5; x.costs = { l: { name: 'L', cost: 1 } }; y.stays.b.cost = 7; y.costs = { m: { name: 'M', cost: 2 } }; y.rates = { EUR_AED: 4 };
   const z = applyDiff(applyDiff(a, diffTrip(a, x)), diffTrip(a, y)); assert.equal(spending(z).total, 15);
+});
+
+test('part payments: the total counts what is paid, the rest is shown as owed', () => {
+  const t = T({ stays: { a: { name: 'A', cost: 100.1, full: 350.3, cur: 'EUR' }, b: { name: 'B', cost: 0, full: 80 }, c: { name: 'C', cost: 20 }, i: { name: 'I', cost: 1, full: 999, idea: true } }, cars: { r: { company: 'R', cost: 100, full: 500, cur: 'AED' } } });
+  let s = spending(t); assert.equal(owed(t.stays.a), 250.2); assert.equal(Math.round(s.total * 100), 12010); assert.equal(Math.round(s.left.total * 100), 33020); assert.deepEqual([s.apart, s.left.apart, s.full.apart], [{ AED: 100 }, { AED: 400 }, { AED: 500 }]); assert.equal(s.owing, true);
+  t.rates = { EUR_AED: 4 }; s = spending(t); assert.equal(Math.round(s.full.total * 100), 57530); assert.deepEqual(s.full.apart, {});
+  assert.equal(spending(T({ stays: { c: { name: 'C', cost: 20 } } })).owing, false);
+  const { trip } = cleanTrip(T({ stays: { a: { name: 'A', cost: 10, full: 30 }, b: { name: 'B', cost: 10, full: 5 }, c: { name: 'C', full: 5 } } })); assert.equal(trip.stays.a.full, 30); assert.ok(!('full' in trip.stays.b) && !('full' in trip.stays.c));
 });

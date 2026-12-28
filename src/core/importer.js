@@ -31,6 +31,7 @@ export function cleanTrip(raw) {
         else if (k === 'url' || k === 'hoursUrl' || k === 'parkingUrl' || k === 'bookingUrl') { const u = x && safeUrl(x); if (u) clean[k] = u; }
         else clean[k] = scrub(x, v.name || id);
       }
+      if ('full' in clean && !(isAmount(clean.full) && isAmount(clean.cost) && clean.full > clean.cost)) delete clean.full;
       if ('cost' in clean || 'cur' in clean) { if (!isAmount(clean.cost)) { delete clean.cost; delete clean.cur; } else if (!CURRENCIES.includes(clean.cur)) delete clean.cur; }
       if (c === 'costs' && (!clean.name || clean.cost === undefined)) continue;
       if (clean.halal?.url) clean.halal.url = safeUrl(clean.halal.url) || undefined;
