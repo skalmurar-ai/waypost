@@ -136,10 +136,10 @@ function Trip({ s, id, tab }) {
   useEffect(() => { document.title = trip ? `${trip.name} · Waypost` : 'Waypost'; }, [trip?.name]);
   if (!trip) return <main class="home"><p>{s.loaded ? 'This trip is not here any more.' : 'Loading your trip…'}</p><a class="btn" href="#/">All trips</a></main>;
   // Route edits are compared with how things stood before, so new problems are shown straight away.
-  const change = (label, fn) => {
+  const change = (label, fn, free) => {
     const after = clone(trip);
     fn(after);
-    const stop = after.option === trip.option && lockBroken(trip, after);
+    const stop = after.option === trip.option && lockBroken(trip, after, free);
     if (stop) { toast(stop); return; }
     const before = changed?.before || a;
     const undo = store.update(id, fn);

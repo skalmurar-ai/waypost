@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addOption, dropOption, lockBroken, optionList, toStored, usedElsewhere, viewOf } from '../src/core/options.js';
+import { addOption, dropOption, lockBroken, optionList, stretchStart, toStored, usedElsewhere, viewOf } from '../src/core/options.js';
 import { applyDiff, clone, diffTrip, invert } from '../src/core/diff.js';
-import { addStop, buildRoute, movePlace, removeStop, setNights, stayDates } from '../src/core/route.js';
+import { addStop, buildRoute, movePlace, placeDate, removeStop, setNights, stayDates } from '../src/core/route.js';
 import { analyse } from '../src/core/plan.js';
 import { cleanTrip } from '../src/core/importer.js';
 
@@ -82,4 +82,17 @@ test('after deleting one of two, the route stays the same and a new option gets 
   const t = { startDate: '2027-05-03', stops: { x: { name: 'X', nights: 2, order: 0 } }, places: {} };
   addOption(t); t.option = 'a'; dropOption(t, 'b'); assert.deepEqual(optionList(t).map((o) => o.name), ['A']); assert.equal(viewOf(t).stops.x.nights, 2); addOption(t); assert.deepEqual(optionList(t).map((o) => o.name), ['A', 'B']);
   dropOption(t, 'a'); addOption(t); assert.deepEqual(optionList(t).map((o) => o.name).sort(), ['A', 'B']);
+});
+
+test('starting a day earlier gives the first city a night and moves nothing else, in every option', () => {
+  const t = { startDate: '2027-05-03', stops: { x: { name: 'X', nights: 2, order: 0, locked: true }, y: { name: 'Y', nights: 1, order: 1, locked: true }, z: { name: 'Z', nights: 2, order: 2 } }, places: { p: { name: 'P', stopId: 'x', day: 1 }, q: { name: 'Q', stopId: 'y', day: 0 }, i: { name: 'I', stopId: 'x', day: null } },
+    stays: { h: { name: 'H', stopId: 'x', from: 0, nights: null, bookedFrom: '2027-05-03', bookedTo: '2027-05-05' }, k: { name: 'K', stopId: 'x', from: 1, nights: 1 } }, flights: { f: { no: 'F1', depDate: '2027-05-03', depTime: '03:10', arrDate: '2027-05-03' }, g: { no: 'G1', depDate: '2027-05-08', arrDate: '2027-05-09' } } };
+  addOption(t); t.option = 'a'; t.options.b.plan.stops.y.nights = 2;
+  const day = (r, id, o) => { const v = viewOf(r, o), b = buildRoute(v); return placeDate(v.places[id], b); }, ends = (r, o) => buildRoute(viewOf(r, o)).stops.map((s) => `${s.start}/${s.end}`);
+  const was = { a: ends(t, 'a'), b: ends(t, 'b') };
+  const [r] = edit(t, (d) => stretchStart(d, '2027-05-02', { stays: ['h'], flights: ['f'] }));
+  for (const o of ['a', 'b']) { const now = ends(r, o); assert.equal(now[0], '2027-05-02/2027-05-05'); assert.deepEqual(now.slice(1), was[o].slice(1)); assert.equal(day(r, 'p', o), '2027-05-04'); assert.equal(day(r, 'q', o), '2027-05-05'); assert.equal(viewOf(r, o).places.i.day, null); }
+  assert.equal(r.stays.h.bookedFrom, '2027-05-02'); assert.equal(r.stays.k.from, 2); assert.deepEqual([r.flights.f.depDate, r.flights.f.arrDate, r.flights.g.depDate], ['2027-05-02', '2027-05-02', '2027-05-08']);
+  assert.ok(lockBroken(viewOf(t), viewOf(r))); assert.equal(lockBroken(viewOf(t), viewOf(r), 'x'), null);
+  const [later] = edit(r, (d) => stretchStart(d, '2027-05-03', { stays: ['h'], flights: ['f'] })); assert.deepEqual(ends(later, 'a'), was.a); assert.equal(day(later, 'p', 'a'), '2027-05-04'); assert.equal(later.stays.h.bookedFrom, '2027-05-03');
 });

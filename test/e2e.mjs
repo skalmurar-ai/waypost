@@ -58,9 +58,9 @@ try {
   await p.getByRole('button', { name: 'Undo' }).click(); await p.locator('.station', { hasText: 'Alphaville' }).getByText('3 nights').waitFor();
   await p.getByRole('button', { name: 'Edit route' }).click(); await p.getByRole('button', { name: 'Move Betatown earlier' }).click(); await p.getByRole('button', { name: 'Done' }).click();
   await p.locator('.station').first().getByText('Betatown').waitFor(); await p.getByText(/Test Hotel is booked for 3–6 May, but your route now needs 5–8 May/).waitFor(); await q.locator('.station').first().getByText('Betatown').waitFor(); ok('reorder cities moves hotel dates and plan everywhere');
-  await p.getByRole('button', { name: 'Undo' }).click(); await p.getByRole('button', { name: 'Edit route' }).click(); await p.getByRole('button', { name: 'Move Alphaville later' }).click(); await p.getByLabel('Trip starts').fill('2027-05-08'); await p.getByRole('button', { name: 'Done' }).click();
+  await p.getByRole('button', { name: 'Undo' }).click(); await p.getByRole('button', { name: 'Edit route' }).click(); await p.getByRole('button', { name: 'Move Alphaville later' }).click(); await p.getByLabel('Trip starts').fill('2027-05-08'); await p.getByRole('button', { name: 'Move the whole trip' }).click(); await p.getByRole('button', { name: 'Done' }).click();
   // Alphaville now 10-13 May: museum on Wed 12 stays open; move start so it falls on Monday
-  await p.getByRole('button', { name: 'Edit route' }).click(); await p.getByLabel('Trip starts').fill('2027-05-06'); await p.getByRole('button', { name: 'Done' }).click(); await p.locator('.changed').getByText(/Test Museum is closed on Mon 10 May/).waitFor(); ok('warns when a place is closed on its new day');
+  await p.getByRole('button', { name: 'Edit route' }).click(); await p.getByLabel('Trip starts').fill('2027-05-06'); await p.getByRole('button', { name: 'Move the whole trip' }).click(); await p.getByRole('button', { name: 'Done' }).click(); await p.locator('.changed').getByText(/Test Museum is closed on Mon 10 May/).waitFor(); ok('warns when a place is closed on its new day');
   await synced(p);
 
   // offline: reload with no network, edit, come back

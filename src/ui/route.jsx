@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import Sortable from 'sortablejs';
 import { addStop, allStops, deleteStop, list, moveStop, removeStop, restoreStop, setNights } from '../core/route.js';
-import { fmtDur, fmtRange } from '../core/dates.js';
-import { usedElsewhere } from '../core/options.js';
+import { addDays, diffDays, fmtDur, fmtLong, fmtRange, fmtShort, toMin } from '../core/dates.js';
+import { stretchStart, usedElsewhere } from '../core/options.js';
 import { searchCity } from '../services.js';
 import { Dialog, Field, Icon, stopColor } from './bits.jsx';
 
@@ -43,7 +43,24 @@ export function CitySearch({ onPick, label = 'Add a city' }) {
     </div>
   );
 }
+const plural = (n) => `${n} ${n === 1 ? 'night' : 'nights'}`;
+/** A new start date can mean two things, so it asks: more nights in the first city, or the whole trip on other days. */
+function NewStart({ trip, a, date, change, onDone }) {
+  const first = a.route.stops[0], n = first.nights + diffDays(date, trip.startDate), locked = a.route.stops.some((s) => s.locked);
+  const hotels = list(trip.stays).filter((h) => h.stopId === first.id && h.bookedFrom === trip.startDate), flights = list(trip.flights).filter((f) => (f.arrDate || f.depDate) === trip.startDate);
+  const [also, setAlso] = useState({}), tick = (k) => <input type="checkbox" checked={!!also[k]} onChange={(e) => setAlso({ ...also, [k]: e.currentTarget.checked })} />;
+  const leaves = (f) => { const day = addDays(f.depDate, diffDays(trip.startDate, date)); return `${f.no} leaves ${f.depTime ? `at ${f.depTime} ` : ''}on ${fmtShort(day)} instead${toMin(f.depTime) != null && toMin(f.depTime) < 300 ? `, so you go to the airport on ${fmtLong(addDays(day, -1)).split(' ')[0]} night` : ''}`; };
+  return <section class="newstart" aria-label="New start date"><h3>Start on {fmtShort(date)}</h3>
+    {n >= 1 && <>{hotels.map((h) => <label key={h.id} class="tick">{tick(h.id)}<span>{h.name} is booked from {fmtShort(date)} too</span></label>)}
+      {flights.map((f) => <label key={f.id} class="tick">{tick(f.id)}<span>{leaves(f)}</span></label>)}
+      <button class="btn primary" onClick={() => { const on = (x) => x.filter((y) => also[y.id]).map((y) => y.id); change(`${first.name} is now ${fmtRange(date, first.end)}, ${plural(n)}`, (t) => stretchStart(t, date, { stays: on(hotels), flights: on(flights) }), first.id); onDone(); }}>Change only {first.name}, to {plural(n)}</button>
+      <p class="hint">Your other cities and planned days keep their dates.</p></>}
+    {!locked && <button class="btn" onClick={() => { change('Start date changed', (t) => { t.startDate = date; }); onDone(); }}>Move the whole trip</button>}
+    {n < 1 && locked && <p class="msg warn">A city is locked to its dates. Unlock it first to move the trip.</p>}
+    <button class="link" onClick={onDone}>Keep {fmtShort(trip.startDate)}</button></section>;
+}
 export function RouteEditor({ raw, trip, a, change, onClose }) {
+  const [start, setStart] = useState(null);
   const ref = useRef(), latest = useRef(change);
   latest.current = change;
   const stops = a.route.stops, parked = allStops(trip).filter((s) => s.removed);
@@ -60,7 +77,8 @@ export function RouteEditor({ raw, trip, a, change, onClose }) {
   const count = (id) => list(trip.places).filter((p) => p.stopId === id).length + list(trip.stays).filter((p) => p.stopId === id).length;
   return (
     <Dialog title="Edit route" onClose={onClose} footer={<button class="btn primary" onClick={onClose}>Done</button>}>
-      <Field label="Trip starts"><input type="date" value={trip.startDate} onChange={(e) => { const v = e.currentTarget.value; if (v) change('Start date changed', (t) => { t.startDate = v; }); }} /></Field>
+      <Field label="Trip starts"><input type="date" value={start || trip.startDate} onChange={(e) => { const v = e.currentTarget.value; if (!v || v < '2000') return; if (stops.length) setStart(v === trip.startDate ? null : v); else change('Start date changed', (t) => { t.startDate = v; }); }} /></Field>
+      {start && stops.length > 0 && <NewStart key={start} trip={trip} a={a} date={start} change={change} onDone={() => setStart(null)} />}
       <ol class="stops" ref={ref}>{stops.map((s, i) => (
         <li key={s.id} data-id={s.id} data-name={s.name} style={{ '--c': stopColor(trip, s.id) }}>
           <span class="grip" aria-hidden="true"><Icon n="grip" /></span>

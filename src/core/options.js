@@ -4,7 +4,7 @@
 // that option. So an offline edit to A can never land in B, even if another device switched meanwhile.
 import { diffTrip, applyDiff } from './diff.js';
 import { buildRoute, list } from './route.js';
-import { fmtRange } from './dates.js';
+import { addDays, diffDays, fmtRange } from './dates.js';
 
 const FIELDS = { stops: ['nights', 'order', 'removed'], places: ['stopId', 'day', 'pos', 'time', 'dur'] };
 const EMPTY = { removed: false, day: null, time: null, dur: null, pos: 0, order: 0, nights: 0, stopId: null };
@@ -76,11 +76,30 @@ export function dropOption(t, id) {
 /** Cities still on the route of some other option. */
 export const usedElsewhere = (raw, stopId) => optionList(raw).filter((o) => o.id !== optionOf(raw) && viewOf(raw, o.id).stops[stopId] && !viewOf(raw, o.id).stops[stopId].removed).map((o) => o.name);
 
-/** Says why an edit may not go ahead: it would move the dates of a locked city. */
-export function lockBroken(before, after) {
+/** Starts the trip on another day by giving the first city more or fewer nights. Every other date, and every planned day, stays put. */
+export function stretchStart(t, date, { stays = [], flights = [] } = {}) {
+  const d = diffDays(date, t.startDate), old = t.startDate, cur = optionOf(t);
+  const fix = (stops, places) => {
+    const [id, first] = Object.entries(stops || {}).filter(([, s]) => !s.removed).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0) || (a[0] < b[0] ? -1 : 1))[0] || [];
+    if (!id) return null;
+    first.nights = Math.max(0, first.nights + d);
+    for (const p of Object.values(places || {})) if (p.stopId === id && p.day != null) p.day = p.day + d < 0 ? null : p.day + d;
+    return id;
+  };
+  const id = fix(t.stops, t.places);
+  for (const [k, o] of Object.entries(t.options || {})) if (k !== cur) fix(o.plan?.stops, o.plan?.places);
+  // A hotel that begins later in the city keeps its dates; one that begins on the first day grows or shrinks with it.
+  for (const h of Object.values(t.stays || {})) if (h.stopId === id) { if (h.from > 0) h.from = Math.max(0, h.from + d); else if (h.nights > 0) h.nights = Math.max(1, h.nights + d); }
+  for (const k of stays) if (t.stays[k]?.bookedFrom === old) t.stays[k].bookedFrom = date;
+  for (const k of flights) for (const f of ['depDate', 'arrDate']) if (t.flights[k]?.[f]) t.flights[k][f] = addDays(t.flights[k][f], -d);
+  t.startDate = date;
+}
+
+/** Says why an edit may not go ahead: it would move the dates of a locked city. `free` is a city the person is changing on purpose. */
+export function lockBroken(before, after, free) {
   const a = buildRoute(before), b = buildRoute(after);
   for (const s of list(before.stops)) {
-    if (!s.locked || s.removed || !after.stops[s.id]?.locked) continue;
+    if (s.id === free || !s.locked || s.removed || !after.stops[s.id]?.locked) continue;
     const x = a.byId[s.id], y = b.byId[s.id];
     if (!y || x.start !== y.start || x.end !== y.end) return `${s.name} is locked to ${fmtRange(x.start, x.end)}. Unlock it in “Edit route” first.`;
   }
